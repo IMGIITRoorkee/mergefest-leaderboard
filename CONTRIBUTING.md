@@ -65,7 +65,7 @@ Branch from an up-to-date `main`.
 - If it isn't finished yet, open it as a draft.
 - Add or update tests in `test/` if you change how anything is ranked or computed.
 - Add screenshots at desktop and phone width (before and after, if you changed something that was already there).
-- Fill in every section of the pull request template.
+- Fill in every section of the pull request template: a **Summary** that shows the change as a diff, tree or diagram, **Evidence** as a before and after, and the **Merge Danger** (can a revert undo it, and what could break).
 
 ## Review
 

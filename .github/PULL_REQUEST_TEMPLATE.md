@@ -2,27 +2,33 @@
 
 Closes #
 
-## What changed
+## Summary
 
-## How it works
+<!-- Show the change, don't only describe it. Pick the smallest view that makes it clear:
+     - a diff of a file tree, call tree or component tree, with + and - lines
+     - pseudocode for new logic
+     - a Mermaid diagram for data flow
+     Here that could be a diff of the page structure in `index.html` or of `js/data.js`.
+     Then a line or two on how you did it, why this way, and anything you tried that didn't work. -->
 
-<!-- In your own words: how you did it and why this way. Mention anything you tried that didn't work. -->
+## Evidence
 
-## Screenshots or output
+<!-- Proof that it works, as a before and after. Screenshots at desktop and phone width, with a before and after if you changed existing UI. An interaction or animation: a screen recording too. -->
 
-<!-- Required: desktop and phone width. Add a before and after if you changed existing UI. -->
+- **Before:**
+  **After:**
 
-## Screen recording
-
-<!-- Optional for most changes. Required if you changed an interaction or animation. -->
-
-## Tested on
-
-<!-- One bullet per thing a reviewer needs. -->
+Tested on:
 
 - Browser and OS:
 - Phone or phone-width emulation:
 - Node version:
+
+## Merge Danger
+
+**Door:** <!-- "two-way" if reverting the PR undoes it cleanly. "one-way" if it's hard to undo, e.g. it changes how the live data is read, so the live page breaks until it's fixed. -->
+
+**Blast Radius:** <!-- One or two words for what could break if this is wrong, e.g. "none", "phone layout", "live standings". -->
 
 ## Checklist
 
