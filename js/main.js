@@ -4,6 +4,8 @@ import { rankBoard } from "./rank.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
+status.setAttribute("role", "status");
+status.setAttribute("aria-live", "polite");
 const countdown = $("countdown");
 const clock = $("clock");
 const tabs = $("tabs");
@@ -75,6 +77,19 @@ function row(c) {
     <td class="num points">${c.points}</td>
   </tr>`;
 }
+function showSkeletonRows() {
+  rowsEl.innerHTML = Array.from({ length: 8 }, () => `
+    <tr class="skeleton-row" aria-hidden="true">
+      <td><span class="skeleton rank"></span></td>
+      <td><span class="skeleton name"></span></td>
+      <td><span class="skeleton number"></span></td>
+      <td><span class="skeleton number"></span></td>
+      <td><span class="skeleton number"></span></td>
+      <td><span class="skeleton number"></span></td>
+      <td><span class="skeleton number"></span></td>
+    </tr>
+  `).join("");
+}
 
 function render() {
   const p = phase();
@@ -88,11 +103,19 @@ function render() {
     return;
   }
   if (!snapshot) {
-    status.textContent = error || "Loading the latest standings…";
-    showMessage(error ? "Couldn't load the standings." : "Loading…");
+    if (error) {
+      tableWrap.hidden = true;
+      showMessage("Couldn't load the standings.");
+      status.textContent = "Couldn't load the standings.";
+    } else {
+      const msg = "Loading the latest standings...";
+      if (status.textContent !== msg) status.textContent = msg;
+      message.hidden = true;
+      tableWrap.hidden = false;
+      showSkeletonRows();
+    }
     return;
   }
-
   let text = p === "over" ? "Final standings." : "Live.";
   if (snapshot.generatedAt) text += ` Updated ${formatTime(snapshot.generatedAt)}.`;
   if (error) text += " Showing the last copy we loaded.";
@@ -100,6 +123,7 @@ function render() {
 
   const rows = rankBoard(snapshot.contributors, board);
   if (!rows.length) {
+    rowsEl.innerHTML = "";
     showMessage("No one on this board yet.");
     return;
   }
@@ -113,6 +137,7 @@ function render() {
 
 async function refresh() {
   if (phase() === "before") return render();
+  if (!snapshot) render();
   try {
     snapshot = await loadStandings(source, phase());
     error = "";

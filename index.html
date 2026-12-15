@@ -1,93 +1,92 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Leaderboard · MergeFest 2026</title>
-    <meta
-      name="description"
-      content="Live standings for MergeFest 2026, IMG's open-source sprint for 1st and 2nd years at IIT Roorkee."
-    />
-    <link rel="icon" href="assets/mg.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap"
-    />
-    <link rel="stylesheet" href="css/style.css" />
-  </head>
-  <body>
-    <div class="sky" aria-hidden="true"></div>
 
-    <p class="preview-banner" id="previewBanner" hidden>
-      Preview with made-up data. Real standings only appear on the MergeFest site.
-    </p>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Leaderboard · MergeFest 2026</title>
+  <meta name="description"
+    content="Live standings for MergeFest 2026, IMG's open-source sprint for 1st and 2nd years at IIT Roorkee." />
+  <link rel="icon" href="assets/mg.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
 
-    <header class="bar">
-      <a class="brand" data-home href="/">
-        <img src="assets/mg.png" alt="" width="33" height="28" />
-        <span>MergeFest 2026</span>
-      </a>
-      <nav class="nav">
-        <a data-home href="/">Home</a>
-        <a href="#" aria-current="page">Leaderboard</a>
-      </nav>
-    </header>
+<body>
+  <div class="sky" aria-hidden="true"></div>
 
-    <main class="band">
-      <div class="wrap">
-        <h1 class="title">Leaderboard</h1>
-        <p class="status" id="status">Goes live when the sprint starts on 15 December.</p>
+  <p class="preview-banner" id="previewBanner" hidden>
+    Preview with made-up data. Real standings only appear on the MergeFest site.
+  </p>
 
-        <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
-          <button role="tab" aria-selected="true" data-board="all">Overall</button>
-          <button role="tab" aria-selected="false" data-board="first">1st year</button>
-        </div>
+  <header class="bar">
+    <a class="brand" data-home href="/">
+      <img src="assets/mg.png" alt="" width="33" height="28" />
+      <span>MergeFest 2026</span>
+    </a>
+    <nav class="nav">
+      <a data-home href="/">Home</a>
+      <a href="#" aria-current="page">Leaderboard</a>
+    </nav>
+  </header>
 
-        <div class="countdown" id="countdown">
-          <p class="label">Leaderboard goes live in</p>
-          <div class="clock" id="clock"></div>
-          <p class="hint">
-            Points appear here a few minutes after each pull request merges. The first merge takes
-            the top spot.
-          </p>
-        </div>
+  <main class="band">
+    <div class="wrap">
+      <h1 class="title">Leaderboard</h1>
+      <p class="status" id="status">Goes live when the sprint starts on 15 December.</p>
 
-        <div class="table-wrap" id="tableWrap" hidden>
-          <table class="board">
-            <thead>
-              <tr>
-                <th class="num">#</th>
-                <th>Contributor</th>
-                <th class="num year">Year</th>
-                <th class="num" title="Easy issues solved">E</th>
-                <th class="num" title="Medium issues solved">M</th>
-                <th class="num" title="Hard issues solved">H</th>
-                <th class="num">Points</th>
-              </tr>
-            </thead>
-            <tbody id="rows"></tbody>
-          </table>
-        </div>
-        <p class="message" id="message" hidden></p>
+      <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
+        <button role="tab" aria-selected="true" data-board="all">Overall</button>
+        <button role="tab" aria-selected="false" data-board="first">1st year</button>
+      </div>
 
-        <p class="note">
-          Ties go to whoever reached the score first. Only GitHub handles and years are shown here.
+      <div class="countdown" id="countdown">
+        <p class="label">Leaderboard goes live in</p>
+        <div class="clock" id="clock"></div>
+        <p class="hint">
+          Points appear here a few minutes after each pull request merges. The first merge takes
+          the top spot.
         </p>
       </div>
-    </main>
 
-    <footer class="band foot">
-      <div class="wrap foot-in">
-        <span>MergeFest 2026 · Information Management Group, IIT Roorkee</span>
-        <nav>
-          <a href="https://github.com/IMGIITRoorkee">GitHub</a>
-          <a href="https://img.channeli.in">IMG</a>
-        </nav>
+      <div class="table-wrap" id="tableWrap">
+        <table class="board">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th>Contributor</th>
+              <th class="num year">Year</th>
+              <th class="num" title="Easy issues solved">E</th>
+              <th class="num" title="Medium issues solved">M</th>
+              <th class="num" title="Hard issues solved">H</th>
+              <th class="num">Points</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
       </div>
-    </footer>
+      <p class="message" id="message" hidden></p>
 
-    <script type="module" src="js/main.js"></script>
-  </body>
+      <p class="note">
+        Ties go to whoever reached the score first. Only GitHub handles and years are shown here.
+      </p>
+    </div>
+  </main>
+
+  <footer class="band foot">
+    <div class="wrap foot-in">
+      <span>MergeFest 2026 · Information Management Group, IIT Roorkee</span>
+      <nav>
+        <a href="https://github.com/IMGIITRoorkee">GitHub</a>
+        <a href="https://img.channeli.in">IMG</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+
 </html>
