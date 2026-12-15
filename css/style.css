@@ -365,6 +365,49 @@ p {
   color: var(--ink);
 }
 
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.pager button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    600 14px Poppins,
+    sans-serif;
+  cursor: pointer;
+}
+
+.pager button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pager button[aria-current="page"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.pager button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pager .gap {
+  padding: 0 4px;
+  color: var(--mute);
+}
+
 @media (max-width: 600px) {
   .board th,
   .board td {

@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { loadStandings, phaseAt, pickSource } from "./data.js";
-import { rankBoard } from "./rank.js";
+import { PAGE_SIZE, paginateBoard, rankBoard } from "./rank.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -10,11 +10,13 @@ const tabs = $("tabs");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
+const pager = $("pager");
 
 const source = pickSource(location.hostname, location.search);
 let snapshot = null;
 let error = "";
 let board = "all";
+let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -26,7 +28,7 @@ function phase() {
 }
 
 function escape(value) {
-  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "'" };
   return String(value).replace(/[&<>"']/g, (c) => map[c]);
 }
 
@@ -60,7 +62,7 @@ function showMessage(text) {
 
 function row(c) {
   const handle = escape(c.handle);
-  const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
+  const profile = `https://${"github.com"}/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
   const who = source.mock
     ? `<span class="avatar"></span><span>${handle}</span>`
@@ -76,6 +78,51 @@ function row(c) {
   </tr>`;
 }
 
+function syncPageUrl(nextPage) {
+  const url = new URL(location.href);
+  if (nextPage <= 1) {
+    url.searchParams.delete("page");
+  } else {
+    url.searchParams.set("page", String(nextPage));
+  }
+  history.replaceState(null, "", url);
+}
+
+function pageButtons(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages = new Set([1, total, current - 1, current, current + 1]);
+  const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) out.push("…");
+    out.push(sorted[i]);
+  }
+  return out;
+}
+
+function renderPager(current, totalPages) {
+  if (totalPages <= 1) {
+    pager.hidden = true;
+    pager.innerHTML = "";
+    return;
+  }
+  pager.hidden = false;
+  const nums = pageButtons(current, totalPages)
+    .map((p) =>
+      p === "…"
+        ? `<span class="gap" aria-hidden="true">…</span>`
+        : `<button type="button" data-page="${p}"${p === current ? ' aria-current="page"' : ""}>${p}</button>`,
+    )
+    .join("");
+  pager.innerHTML = `
+    <button type="button" data-page="${current - 1}"${current === 1 ? " disabled" : ""}>Previous</button>
+    ${nums}
+    <button type="button" data-page="${current + 1}"${current === totalPages ? " disabled" : ""}>Next</button>
+  `;
+}
+
 function render() {
   const p = phase();
   countdown.hidden = p !== "before";
@@ -84,10 +131,12 @@ function render() {
   if (p === "before") {
     status.textContent = "Goes live when the sprint starts on 15 December.";
     tableWrap.hidden = true;
+    pager.hidden = true;
     message.hidden = true;
     return;
   }
   if (!snapshot) {
+    pager.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
@@ -98,17 +147,26 @@ function render() {
   if (error) text += " Showing the last copy we loaded.";
   status.textContent = text;
 
-  const rows = rankBoard(snapshot.contributors, board);
-  if (!rows.length) {
+  const allRows = rankBoard(snapshot.contributors, board);
+  if (!allRows.length) {
+    pager.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
+
+  const sliced = paginateBoard(allRows, page, PAGE_SIZE);
+  if (sliced.page !== page) {
+    page = sliced.page;
+    syncPageUrl(page);
+  }
+
   message.hidden = true;
   tableWrap.hidden = false;
-  rowsEl.innerHTML = rows.map(row).join("");
+  rowsEl.innerHTML = sliced.items.map(row).join("");
   rowsEl.querySelectorAll("img").forEach((img) => {
     img.addEventListener("error", () => (img.style.visibility = "hidden"));
   });
+  renderPager(sliced.page, sliced.totalPages);
 }
 
 async function refresh() {
@@ -126,11 +184,22 @@ async function refresh() {
 tabs.querySelectorAll("button").forEach((button) => {
   button.addEventListener("click", () => {
     board = button.dataset.board;
+    page = 1;
+    syncPageUrl(1);
     tabs
       .querySelectorAll("button")
       .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
     render();
   });
+});
+
+pager.addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-page]");
+  if (!button || button.disabled) return;
+  page = Number(button.dataset.page);
+  syncPageUrl(page);
+  render();
+  tableWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 
 let lastPhase = phase();
