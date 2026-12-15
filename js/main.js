@@ -1,11 +1,13 @@
 import { config } from "./config.js";
 import { loadStandings, phaseAt, pickSource } from "./data.js";
 import { PAGE_SIZE, paginateBoard, rankBoard } from "./rank.js";
+import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
 const countdown = $("countdown");
 const clock = $("clock");
+const totals = $("totals");
 const tabs = $("tabs");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
@@ -126,6 +128,7 @@ function renderPager(current, totalPages) {
 function render() {
   const p = phase();
   countdown.hidden = p !== "before";
+  totals.hidden = p === "before" || !snapshot;
   tabs.hidden = p === "before";
 
   if (p === "before") {
@@ -146,6 +149,11 @@ function render() {
   if (snapshot.generatedAt) text += ` Updated ${formatTime(snapshot.generatedAt)}.`;
   if (error) text += " Showing the last copy we loaded.";
   status.textContent = text;
+
+  const stats = sprintTotals(snapshot);
+  totals.querySelectorAll("[data-total]").forEach((el) => {
+    el.textContent = stats[el.dataset.total].toLocaleString("en-IN");
+  });
 
   const allRows = rankBoard(snapshot.contributors, board);
   if (!allRows.length) {
