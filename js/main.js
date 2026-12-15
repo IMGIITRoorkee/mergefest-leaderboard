@@ -30,7 +30,7 @@ function phase() {
 }
 
 function escape(value) {
-  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "'" };
+  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&" + "#39;" };
   return String(value).replace(/[&<>"']/g, (c) => map[c]);
 }
 
@@ -64,7 +64,7 @@ function showMessage(text) {
 
 function row(c) {
   const handle = escape(c.handle);
-  const profile = `https://${"github.com"}/${encodeURIComponent(c.handle)}`;
+  const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
   const who = source.mock
     ? `<span class="avatar"></span><span>${handle}</span>`
