@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rankBoard } from "../js/rank.js";
+import { podiumPlaces, rankBoard } from "../js/rank.js";
 
 const person = (handle, year, points, lastPointsAt = null) => ({
   handle,
@@ -65,4 +65,24 @@ test("bad numbers in the data count as zero", () => {
   const [row] = rankBoard([{ handle: "a", year: "1", points: "45", solved: { easy: "x" } }], "all");
   assert.equal(row.points, 45);
   assert.deepEqual(row.solved, { easy: 0, medium: 0, hard: 0 });
+});
+
+test("the podium follows the selected board's tie-break at third place", () => {
+  const people = [
+    person("senior", 2, 90),
+    person("first", 1, 60),
+    person("late", 1, 30, "2026-12-20"),
+    person("early", 1, 30, "2026-12-18"),
+  ];
+  const winners = (board) => podiumPlaces(rankBoard(people, board)).map((c) => c.handle);
+  assert.deepEqual(winners("all"), ["senior", "first", "early"]);
+  assert.deepEqual(winners("first"), ["first", "early", "late"]);
+});
+
+test("the podium only includes ranked contributors", () => {
+  const people = [person("a", 1, 0), person("b", 2, 15)];
+  const rows = rankBoard(people, "all");
+  assert.deepEqual(podiumPlaces(rows), [rows[0]]);
+  assert.deepEqual(podiumPlaces(rankBoard(people, "first")), []);
+  assert.deepEqual(podiumPlaces([]), []);
 });

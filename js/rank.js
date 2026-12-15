@@ -29,3 +29,7 @@ export function rankBoard(contributors, board) {
   // rank, so a 0-point tie doesn't look like a placing.
   return people.map((c, i) => ({ ...c, rank: c.points > 0 ? i + 1 : null }));
 }
+
+export function podiumPlaces(rows) {
+  return rows.slice(0, 3).filter((c) => c.rank !== null);
+}

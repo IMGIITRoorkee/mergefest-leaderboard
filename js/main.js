@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { loadStandings, phaseAt, pickSource } from "./data.js";
-import { rankBoard } from "./rank.js";
+import { podiumPlaces, rankBoard } from "./rank.js";
 import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
@@ -9,6 +9,7 @@ const countdown = $("countdown");
 const clock = $("clock");
 const totals = $("totals");
 const tabs = $("tabs");
+const podium = $("podium");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
@@ -60,16 +61,27 @@ function showMessage(text) {
   message.textContent = text;
 }
 
-function row(c) {
+function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
-  const who = source.mock
+  return source.mock
     ? `<span class="avatar"></span><span>${handle}</span>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
+}
+
+function place(c) {
+  return `<li>
+    <div class="who">${contributor(c)}</div>
+    <span>${c.points} pts</span>
+    <strong>${c.rank}</strong>
+  </li>`;
+}
+
+function row(c) {
   return `<tr class="${c.rank === 1 ? "top" : ""}">
     <td class="num rank">${c.rank ?? "–"}</td>
-    <td><div class="who">${who}</div></td>
+    <td><div class="who">${contributor(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
     <td class="num">${c.solved.easy}</td>
     <td class="num">${c.solved.medium}</td>
@@ -107,6 +119,10 @@ function render() {
   });
 
   const rows = rankBoard(snapshot.contributors, board);
+  const places = p === "over" ? podiumPlaces(rows) : [];
+  podium.hidden = !places.length;
+  podium.innerHTML = places.map(place).join("");
+
   if (!rows.length) {
     showMessage("No one on this board yet.");
     return;
