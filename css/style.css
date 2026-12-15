@@ -249,6 +249,30 @@ p {
   color: var(--bg);
 }
 
+.search-wrap {
+  margin-bottom: 18px;
+}
+
+.search-input {
+  width: 100%;
+  max-width: 340px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    500 15px "JetBrains Mono",
+    monospace;
+}
+
+.search-input::placeholder {
+  color: var(--mute);
+  font-family: Inter, sans-serif;
+  font-weight: 400;
+}
+
 .countdown {
   padding: clamp(24px, 4vw, 44px);
   border: 1px solid var(--line2);
@@ -372,6 +396,16 @@ p {
   background: var(--navy);
 }
 
+.who .avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .who a {
   text-decoration: none;
 }
@@ -432,5 +466,9 @@ p {
 
   .brand span {
     display: none;
+  }
+
+  .search-input {
+    max-width: none;
   }
 }
