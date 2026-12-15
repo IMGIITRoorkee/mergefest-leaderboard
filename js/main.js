@@ -30,7 +30,7 @@ function phase() {
 }
 
 function escape(value) {
-  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "'" };
+  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&" + "#39;" };
   return String(value).replace(/[&<>"']/g, (c) => map[c]);
 }
 
@@ -64,7 +64,7 @@ function showMessage(text) {
 
 function row(c) {
   const handle = escape(c.handle);
-  const profile = `https://${"github.com"}/${encodeURIComponent(c.handle)}`;
+  const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
   const who = source.mock
     ? `<span class="avatar"></span><span>${handle}</span>`
@@ -154,6 +154,13 @@ tabs.querySelectorAll("button").forEach((button) => {
   });
 });
 
+const isMobile = window.matchMedia("(max-width: 600px)");
+const syncSearchPlaceholder = () => {
+  searchInput.placeholder = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+};
+syncSearchPlaceholder();
+isMobile.addEventListener("change", syncSearchPlaceholder);
+
 searchInput.addEventListener("input", () => render());
 
 document.addEventListener("keydown", (e) => {
@@ -165,7 +172,7 @@ document.addEventListener("keydown", (e) => {
       active.tagName === "SELECT" ||
       active.isContentEditable);
 
-  if (e.key === "/" && (!isTyping || active === searchInput) && !searchWrap.hidden) {
+  if (e.key === "/" && !isTyping && !searchWrap.hidden) {
     e.preventDefault();
     searchInput.focus();
   } else if (e.key === "Escape" && (active === searchInput || searchInput.value)) {
