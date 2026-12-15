@@ -54,12 +54,17 @@ function showMessage(text) {
   message.textContent = text;
 }
 
+// the data has no names, so the first letter of the handle stands in
+function initial(handle) {
+  return handle.charAt(0).toUpperCase();
+}
+
 function row(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
   const who = source.mock
-    ? `<span class="avatar"></span><span>${handle}</span>`
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><span>${handle}</span>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
   return `<tr class="${c.rank === 1 ? "top" : ""}">
     <td class="num rank">${c.rank ?? "–"}</td>
@@ -125,7 +130,17 @@ function render() {
   tableWrap.hidden = false;
   rowsEl.innerHTML = rows.map(row).join("");
   rowsEl.querySelectorAll("img").forEach((img) => {
-    img.addEventListener("error", () => (img.style.visibility = "hidden"));
+    img.addEventListener(
+      "error",
+      () => {
+        const fallback = document.createElement("span");
+        fallback.className = "avatar";
+        fallback.setAttribute("aria-hidden", "true");
+        fallback.textContent = initial(img.nextElementSibling.textContent);
+        img.replaceWith(fallback);
+      },
+      { once: true },
+    );
   });
 }
 
