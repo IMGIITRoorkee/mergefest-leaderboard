@@ -1,12 +1,14 @@
 import { config } from "./config.js";
 import { loadStandings, phaseAt, pickSource } from "./data.js";
-import { rankBoard } from "./rank.js";
+import { filterByHandle, rankBoard } from "./rank.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
 const countdown = $("countdown");
 const clock = $("clock");
 const tabs = $("tabs");
+const searchWrap = $("searchWrap");
+const searchInput = $("search");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
@@ -80,6 +82,7 @@ function render() {
   const p = phase();
   countdown.hidden = p !== "before";
   tabs.hidden = p === "before";
+  searchWrap.hidden = p === "before";
 
   if (p === "before") {
     status.textContent = "Goes live when the sprint starts on 15 December.";
@@ -88,6 +91,7 @@ function render() {
     return;
   }
   if (!snapshot) {
+    searchWrap.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
@@ -98,11 +102,20 @@ function render() {
   if (error) text += " Showing the last copy we loaded.";
   status.textContent = text;
 
-  const rows = rankBoard(snapshot.contributors, board);
-  if (!rows.length) {
+  const ranked = rankBoard(snapshot.contributors, board);
+  if (!ranked.length) {
+    searchWrap.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
+
+  const query = searchInput.value.trim();
+  const rows = filterByHandle(ranked, query);
+  if (!rows.length) {
+    showMessage(`No contributors matching "${query}".`);
+    return;
+  }
+
   message.hidden = true;
   tableWrap.hidden = false;
   rowsEl.innerHTML = rows.map(row).join("");
@@ -131,6 +144,26 @@ tabs.querySelectorAll("button").forEach((button) => {
       .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
     render();
   });
+});
+
+searchInput.addEventListener("input", () => render());
+
+document.addEventListener("keydown", (e) => {
+  const active = document.activeElement;
+  const isTyping =
+    active &&
+    (active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT" ||
+      active.isContentEditable);
+
+  if (e.key === "/" && (!isTyping || active === searchInput) && !searchWrap.hidden) {
+    e.preventDefault();
+    searchInput.focus();
+  } else if (e.key === "Escape" && (active === searchInput || searchInput.value)) {
+    searchInput.value = "";
+    render();
+  }
 });
 
 let lastPhase = phase();
