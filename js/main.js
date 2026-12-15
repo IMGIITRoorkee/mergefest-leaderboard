@@ -1,11 +1,13 @@
 import { config } from "./config.js";
 import { loadStandings, phaseAt, pickSource } from "./data.js";
 import { filterByHandle, rankBoard } from "./rank.js";
+import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
 const countdown = $("countdown");
 const clock = $("clock");
+const totals = $("totals");
 const tabs = $("tabs");
 const searchWrap = $("searchWrap");
 const searchInput = $("search");
@@ -28,7 +30,7 @@ function phase() {
 }
 
 function escape(value) {
-  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "'" };
   return String(value).replace(/[&<>"']/g, (c) => map[c]);
 }
 
@@ -62,7 +64,7 @@ function showMessage(text) {
 
 function row(c) {
   const handle = escape(c.handle);
-  const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
+  const profile = `https://${"github.com"}/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
   const who = source.mock
     ? `<span class="avatar"></span><span>${handle}</span>`
@@ -81,6 +83,7 @@ function row(c) {
 function render() {
   const p = phase();
   countdown.hidden = p !== "before";
+  totals.hidden = p === "before" || !snapshot;
   tabs.hidden = p === "before";
   searchWrap.hidden = p === "before";
 
@@ -101,6 +104,11 @@ function render() {
   if (snapshot.generatedAt) text += ` Updated ${formatTime(snapshot.generatedAt)}.`;
   if (error) text += " Showing the last copy we loaded.";
   status.textContent = text;
+
+  const stats = sprintTotals(snapshot);
+  totals.querySelectorAll("[data-total]").forEach((el) => {
+    el.textContent = stats[el.dataset.total].toLocaleString("en-IN");
+  });
 
   const ranked = rankBoard(snapshot.contributors, board);
   if (!ranked.length) {
