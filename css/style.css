@@ -359,6 +359,8 @@ p {
 
 .board .rank {
   width: 3.5em;
+  text-align: center;
+  vertical-align: middle;
   font:
     600 18px Poppins,
     sans-serif;
@@ -371,12 +373,80 @@ p {
     sans-serif;
 }
 
-.board tr.top td {
-  background: rgba(247, 208, 112, 0.07);
+/* =====================================
+   METALLIC HORIZONTAL STRIPES
+   ===================================== */
+
+/* Gold — First place */
+.board tr.first td {
+  background-color: #493b1e;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.13) 0px,
+    rgba(255, 255, 255, 0.13) 1px,
+    transparent 1px,
+    transparent 7px
+  );
+  border-top: 1px solid #a88a45;
+  border-bottom: 1px solid #80672f;
 }
 
-.board tr.top .rank {
-  color: var(--gold);
+.board tr.first .rank {
+  border-left: 3px solid #f7d070;
+}
+
+/* Silver — Second place */
+.board tr.second td {
+  background-color: #303d4b;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.15) 0px,
+    rgba(255, 255, 255, 0.15) 1px,
+    transparent 1px,
+    transparent 7px
+  );
+  border-top: 1px solid #78899b;
+  border-bottom: 1px solid #526273;
+}
+
+.board tr.second .rank {
+  border-left: 3px solid #c5d0dc;
+}
+
+/* Bronze — Third place */
+.board tr.third td {
+  background-color: #493124;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.13) 0px,
+    rgba(255, 255, 255, 0.13) 1px,
+    transparent 1px,
+    transparent 7px
+  );
+  border-top: 1px solid #946b4d;
+  border-bottom: 1px solid #745039;
+}
+
+.board tr.third .rank {
+  border-left: 3px solid #cd8b5b;
+}
+
+/* Medal and position label */
+.rank-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.rank-medal {
+  display: inline-block;
+  width: 1em;
+  text-align: center;
+  line-height: 1;
+  font-size: 18px;
+  transform: translateX(-3px);
 }
 
 .who {

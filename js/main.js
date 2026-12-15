@@ -57,12 +57,29 @@ function showMessage(text) {
 function row(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
-  // mock handles aren't real accounts, so no avatars or profile links for them
+
+  // Mock handles aren't real accounts, so no avatars or profile links for them.
   const who = source.mock
     ? `<span class="avatar"></span><span>${handle}</span>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
-  return `<tr class="${c.rank === 1 ? "top" : ""}">
-    <td class="num rank">${c.rank ?? "–"}</td>
+
+  // Assign a distinct visual class and medal to the top three positions.
+  const podium = {
+    1: { className: "first", medal: "🥇" },
+    2: { className: "second", medal: "🥈" },
+    3: { className: "third", medal: "🥉" },
+  };
+
+  const achievement = podium[c.rank];
+  const rankClass = achievement ? achievement.className : "";
+  const rankDisplay = achievement
+    ? `<span class="rank-badge">
+       <span class="rank-medal" aria-hidden="true">${achievement.medal}</span>
+     </span>`
+    : (c.rank ?? "–");
+
+  return `<tr class="${rankClass}">
+    <td class="num rank">${rankDisplay}</td>
     <td><div class="who">${who}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
     <td class="num">${c.solved.easy}</td>
