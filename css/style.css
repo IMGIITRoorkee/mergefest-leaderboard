@@ -320,6 +320,16 @@ p {
   background: var(--navy);
 }
 
+.who .avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .who a {
   text-decoration: none;
 }
