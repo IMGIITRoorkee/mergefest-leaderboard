@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import { loadStandings, phaseAt, pickSource } from "./data.js";
-import { PAGE_SIZE, paginateBoard, rankBoard } from "./rank.js";
+import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard } from "./rank.js";
+import { formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
@@ -9,6 +10,8 @@ const countdown = $("countdown");
 const clock = $("clock");
 const totals = $("totals");
 const tabs = $("tabs");
+const searchWrap = $("searchWrap");
+const searchInput = $("search");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
@@ -32,15 +35,6 @@ function phase() {
 function escape(value) {
   const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&" + "#39;" };
   return String(value).replace(/[&<>"']/g, (c) => map[c]);
-}
-
-function formatTime(iso) {
-  return new Date(iso).toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
 
 function drawClock() {
@@ -125,11 +119,20 @@ function renderPager(current, totalPages) {
   `;
 }
 
+function renderStatus(p) {
+  let text = p === "over" ? "Final standings." : "Live.";
+  const updated = snapshot?.generatedAt ? formatUpdated(snapshot.generatedAt) : "";
+  if (updated) text += ` ${updated}.`;
+  if (error) text += " Showing the last copy we loaded.";
+  status.textContent = text;
+}
+
 function render() {
   const p = phase();
   countdown.hidden = p !== "before";
   totals.hidden = p === "before" || !snapshot;
   tabs.hidden = p === "before";
+  searchWrap.hidden = p === "before";
 
   if (p === "before") {
     status.textContent = "Goes live when the sprint starts on 15 December.";
@@ -140,29 +143,36 @@ function render() {
   }
   if (!snapshot) {
     pager.hidden = true;
+    searchWrap.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
   }
 
-  let text = p === "over" ? "Final standings." : "Live.";
-  if (snapshot.generatedAt) text += ` Updated ${formatTime(snapshot.generatedAt)}.`;
-  if (error) text += " Showing the last copy we loaded.";
-  status.textContent = text;
+  renderStatus(p);
 
   const stats = sprintTotals(snapshot);
   totals.querySelectorAll("[data-total]").forEach((el) => {
     el.textContent = stats[el.dataset.total].toLocaleString("en-IN");
   });
 
-  const allRows = rankBoard(snapshot.contributors, board);
-  if (!allRows.length) {
+  const ranked = rankBoard(snapshot.contributors, board);
+  if (!ranked.length) {
     pager.hidden = true;
+    searchWrap.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
 
-  const sliced = paginateBoard(allRows, page, PAGE_SIZE);
+  const query = searchInput.value.trim();
+  const filtered = filterByHandle(ranked, query);
+  if (!filtered.length) {
+    pager.hidden = true;
+    showMessage(`No contributors matching "${query}".`);
+    return;
+  }
+
+  const sliced = paginateBoard(filtered, page, PAGE_SIZE);
   if (sliced.page !== page) {
     page = sliced.page;
     syncPageUrl(page);
@@ -208,6 +218,39 @@ pager.addEventListener("click", (e) => {
   syncPageUrl(page);
   render();
   tableWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+const isMobile = window.matchMedia("(max-width: 600px)");
+const syncSearchPlaceholder = () => {
+  searchInput.placeholder = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+};
+syncSearchPlaceholder();
+isMobile.addEventListener("change", syncSearchPlaceholder);
+
+searchInput.addEventListener("input", () => {
+  page = 1;
+  syncPageUrl(1);
+  render();
+});
+
+document.addEventListener("keydown", (e) => {
+  const active = document.activeElement;
+  const isTyping =
+    active &&
+    (active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT" ||
+      active.isContentEditable);
+
+  if (e.key === "/" && !isTyping && !searchWrap.hidden) {
+    e.preventDefault();
+    searchInput.focus();
+  } else if (e.key === "Escape" && (active === searchInput || searchInput.value)) {
+    searchInput.value = "";
+    page = 1;
+    syncPageUrl(1);
+    render();
+  }
 });
 
 let lastPhase = phase();

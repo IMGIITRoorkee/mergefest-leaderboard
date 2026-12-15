@@ -249,6 +249,30 @@ p {
   color: var(--bg);
 }
 
+.search-wrap {
+  margin-bottom: 18px;
+}
+
+.search-input {
+  width: 100%;
+  max-width: 340px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    500 15px "JetBrains Mono",
+    monospace;
+}
+
+.search-input::placeholder {
+  color: var(--mute);
+  font-family: Inter, sans-serif;
+  font-weight: 400;
+}
+
 .countdown {
   padding: clamp(24px, 4vw, 44px);
   border: 1px solid var(--line2);
@@ -440,7 +464,7 @@ p {
   cursor: pointer;
 }
 
-.pager button:hover:not(:disabled) {
+.pager button:hover:not(:disabled):not([aria-current="page"]) {
   background: rgba(255, 255, 255, 0.08);
 }
 
@@ -448,6 +472,7 @@ p {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--bg);
+  cursor: default;
 }
 
 .pager button:disabled {
@@ -475,5 +500,27 @@ p {
 
   .brand span {
     display: none;
+  }
+
+  .search-input {
+    max-width: none;
+  }
+
+  .pager {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .pager button {
+    flex: 0 1 auto;
+    min-width: 32px;
+    min-height: 38px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .pager .gap {
+    padding: 0 2px;
+    font-size: 13px;
   }
 }

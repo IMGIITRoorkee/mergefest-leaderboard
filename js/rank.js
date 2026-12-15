@@ -30,6 +30,14 @@ export function rankBoard(contributors, board) {
   return people.map((c, i) => ({ ...c, rank: c.points > 0 ? i + 1 : null }));
 }
 
+export function filterByHandle(rows, query) {
+  const q = String(query ?? "")
+    .trim()
+    .toLowerCase();
+  if (!q) return rows;
+  return rows.filter((c) => c.handle.toLowerCase().includes(q));
+}
+
 export const PAGE_SIZE = 50;
 
 export function paginateBoard(rows, page = 1, pageSize = PAGE_SIZE) {
