@@ -12,7 +12,7 @@ const tabs = $("tabs");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
-
+const note = $("note");
 const source = pickSource(location.hostname, location.search);
 let snapshot = null;
 let error = "";
@@ -95,13 +95,18 @@ function render() {
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
   }
-
   let text = p === "over" ? "Final standings." : "Live.";
   if (snapshot.generatedAt) text += ` Updated ${formatTime(snapshot.generatedAt)}.`;
   if (error) text += " Showing the last copy we loaded.";
   status.textContent = text;
 
+  if (snapshot.tiers?.easy && snapshot.tiers?.medium && snapshot.tiers?.hard) {
+    const { easy, medium, hard } = snapshot.tiers;
+    note.innerHTML = `Easy ${escape(easy.points)}, medium ${escape(medium.points)}, hard ${escape(hard.points)} points · ties go to whoever got there first · <a href="${escape(config.homeUrl)}">Full rules</a>`;
+  }
+
   const stats = sprintTotals(snapshot);
+
   totals.querySelectorAll("[data-total]").forEach((el) => {
     el.textContent = stats[el.dataset.total].toLocaleString("en-IN");
   });

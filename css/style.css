@@ -394,6 +394,10 @@ p {
   font-size: 14px;
 }
 
+.note a:hover {
+  color: var(--ink);
+}
+
 .foot {
   padding-block: 32px;
 }
