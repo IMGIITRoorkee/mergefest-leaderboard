@@ -68,7 +68,7 @@ function row(c) {
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
   const who = source.mock
-    ? `<span class="avatar">${initial(c.handle)}</span><span>${handle}</span>`
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><span>${handle}</span>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
   return `<tr class="${c.rank === 1 ? "top" : ""}">
     <td class="num rank">${c.rank ?? "–"}</td>
@@ -117,6 +117,7 @@ function render() {
       () => {
         const fallback = document.createElement("span");
         fallback.className = "avatar";
+        fallback.setAttribute("aria-hidden", "true");
         fallback.textContent = initial(img.nextElementSibling.textContent);
         img.replaceWith(fallback);
       },
