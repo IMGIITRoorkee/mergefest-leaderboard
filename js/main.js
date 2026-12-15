@@ -128,12 +128,14 @@ function renderPager(current, totalPages) {
     <button type="button" data-nav="next" data-page="${current + 1}" aria-label="Next page"${current === totalPages ? " disabled" : ""}>→</button>
   `;
 
-    if (focusedNav) {
+  if (focusedNav) {
     const target = pager.querySelector(`button[data-nav="${focusedNav}"]:not(:disabled)`);
     const fallback = pager.querySelector('button[aria-current="page"]');
     (target || fallback)?.focus({ preventScroll: true });
   } else if (focusedPage) {
-    const target = pager.querySelector(`button[data-page="${focusedPage}"]:not([data-nav]):not(:disabled)`);
+    const target = pager.querySelector(
+      `button[data-page="${focusedPage}"]:not([data-nav]):not(:disabled)`,
+    );
     const fallback = pager.querySelector('button[aria-current="page"]');
     (target || fallback)?.focus({ preventScroll: true });
   }
