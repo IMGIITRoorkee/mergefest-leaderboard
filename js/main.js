@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { loadStandings, phaseAt, pickSource } from "./data.js";
-import { rankBoard } from "./rank.js";
+import { filterByHandle, rankBoard } from "./rank.js";
 import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
@@ -9,6 +9,8 @@ const countdown = $("countdown");
 const clock = $("clock");
 const totals = $("totals");
 const tabs = $("tabs");
+const searchWrap = $("searchWrap");
+const searchInput = $("search");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
@@ -28,7 +30,7 @@ function phase() {
 }
 
 function escape(value) {
-  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&" + "#39;" };
   return String(value).replace(/[&<>"']/g, (c) => map[c]);
 }
 
@@ -83,6 +85,7 @@ function render() {
   countdown.hidden = p !== "before";
   totals.hidden = p === "before" || !snapshot;
   tabs.hidden = p === "before";
+  searchWrap.hidden = p === "before";
 
   if (p === "before") {
     status.textContent = "Goes live when the sprint starts on 15 December.";
@@ -91,6 +94,7 @@ function render() {
     return;
   }
   if (!snapshot) {
+    searchWrap.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
@@ -106,11 +110,20 @@ function render() {
     el.textContent = stats[el.dataset.total].toLocaleString("en-IN");
   });
 
-  const rows = rankBoard(snapshot.contributors, board);
-  if (!rows.length) {
+  const ranked = rankBoard(snapshot.contributors, board);
+  if (!ranked.length) {
+    searchWrap.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
+
+  const query = searchInput.value.trim();
+  const rows = filterByHandle(ranked, query);
+  if (!rows.length) {
+    showMessage(`No contributors matching "${query}".`);
+    return;
+  }
+
   message.hidden = true;
   tableWrap.hidden = false;
   rowsEl.innerHTML = rows.map(row).join("");
@@ -139,6 +152,33 @@ tabs.querySelectorAll("button").forEach((button) => {
       .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
     render();
   });
+});
+
+const isMobile = window.matchMedia("(max-width: 600px)");
+const syncSearchPlaceholder = () => {
+  searchInput.placeholder = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+};
+syncSearchPlaceholder();
+isMobile.addEventListener("change", syncSearchPlaceholder);
+
+searchInput.addEventListener("input", () => render());
+
+document.addEventListener("keydown", (e) => {
+  const active = document.activeElement;
+  const isTyping =
+    active &&
+    (active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT" ||
+      active.isContentEditable);
+
+  if (e.key === "/" && !isTyping && !searchWrap.hidden) {
+    e.preventDefault();
+    searchInput.focus();
+  } else if (e.key === "Escape" && (active === searchInput || searchInput.value)) {
+    searchInput.value = "";
+    render();
+  }
 });
 
 let lastPhase = phase();
