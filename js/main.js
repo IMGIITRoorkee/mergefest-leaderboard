@@ -1,11 +1,12 @@
 import { config } from "./config.js";
-import { loadStandings, phaseAt, pickSource } from "./data.js";
+import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
 import { filterByHandle, rankBoard } from "./rank.js";
 import { formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
+const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
 const totals = $("totals");
@@ -94,6 +95,7 @@ function render() {
 
   if (p === "before") {
     status.textContent = "Goes live when the sprint starts on 15 December.";
+    staleWarning.hidden = true;
     tableWrap.hidden = true;
     message.hidden = true;
     return;
@@ -101,11 +103,13 @@ function render() {
   if (!snapshot) {
     searchWrap.hidden = true;
     status.textContent = error || "Loading the latest standings…";
+    staleWarning.hidden = true;
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
   }
 
   renderStatus(p);
+  staleWarning.hidden = !isStale(snapshot.generatedAt, p);
 
   const stats = sprintTotals(snapshot);
   totals.querySelectorAll("[data-total]").forEach((el) => {
@@ -202,6 +206,7 @@ setInterval(() => {
   }
 }, 1000);
 setInterval(() => {
+  if (snapshot) staleWarning.hidden = !isStale(snapshot.generatedAt, phase());
   if (snapshot && phase() !== "before") renderStatus(phase());
 }, 60_000);
 setInterval(() => {
