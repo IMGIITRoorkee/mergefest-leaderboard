@@ -241,9 +241,6 @@ p {
   margin-top: 4px;
 }
 
-.table-wrap {
-  overflow-x: auto;
-}
 
 .table-wrap {
   overflow: auto;
