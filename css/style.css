@@ -586,20 +586,14 @@ p {
     padding: 0;
   }
 
-  .wrap {
-    max-width: none;
-  }
-
   .title {
     margin-bottom: 4pt;
     font-size: 24pt;
-    break-after: avoid;
   }
 
   .status {
     margin-bottom: 12pt;
     font-size: inherit;
-    break-after: avoid;
   }
 
   .table-wrap,
@@ -609,7 +603,6 @@ p {
 
   .board {
     border: 0;
-    border-radius: 0;
     border-collapse: collapse;
   }
 
@@ -632,8 +625,7 @@ p {
   }
 
   .board .points,
-  .board .rank,
-  .who {
+  .board .rank {
     font-size: inherit;
   }
 
@@ -643,6 +635,7 @@ p {
 
   .who {
     display: block;
+    font-size: inherit;
     overflow-wrap: anywhere;
   }
 }
