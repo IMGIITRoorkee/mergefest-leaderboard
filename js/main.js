@@ -1,11 +1,12 @@
 import { config } from "./config.js";
-import { loadStandings, phaseAt, pickSource } from "./data.js";
+import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard } from "./rank.js";
 import { formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
+const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
 const totals = $("totals");
@@ -56,12 +57,17 @@ function showMessage(text) {
   message.textContent = text;
 }
 
+// the data has no names, so the first letter of the handle stands in
+function initial(handle) {
+  return handle.charAt(0).toUpperCase();
+}
+
 function row(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
   const who = source.mock
-    ? `<span class="avatar"></span><span>${handle}</span>`
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><span>${handle}</span>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
   return `<tr class="${c.rank === 1 ? "top" : ""}">
     <td class="num rank">${c.rank ?? "–"}</td>
@@ -99,6 +105,10 @@ function pageButtons(current, total) {
 }
 
 function renderPager(current, totalPages) {
+  const active = document.activeElement;
+  const focusedNav = active && pager.contains(active) ? active.dataset.nav : null;
+  const focusedPage = active && pager.contains(active) ? active.dataset.page : null;
+
   if (totalPages <= 1) {
     pager.hidden = true;
     pager.innerHTML = "";
@@ -113,10 +123,20 @@ function renderPager(current, totalPages) {
     )
     .join("");
   pager.innerHTML = `
-    <button type="button" data-page="${current - 1}"${current === 1 ? " disabled" : ""}>Previous</button>
+    <button type="button" data-nav="prev" data-page="${current - 1}" aria-label="Previous page"${current === 1 ? " disabled" : ""}>←</button>
     ${nums}
-    <button type="button" data-page="${current + 1}"${current === totalPages ? " disabled" : ""}>Next</button>
+    <button type="button" data-nav="next" data-page="${current + 1}" aria-label="Next page"${current === totalPages ? " disabled" : ""}>→</button>
   `;
+
+    if (focusedNav) {
+    const target = pager.querySelector(`button[data-nav="${focusedNav}"]:not(:disabled)`);
+    const fallback = pager.querySelector('button[aria-current="page"]');
+    (target || fallback)?.focus({ preventScroll: true });
+  } else if (focusedPage) {
+    const target = pager.querySelector(`button[data-page="${focusedPage}"]:not([data-nav]):not(:disabled)`);
+    const fallback = pager.querySelector('button[aria-current="page"]');
+    (target || fallback)?.focus({ preventScroll: true });
+  }
 }
 
 function renderStatus(p) {
@@ -136,6 +156,7 @@ function render() {
 
   if (p === "before") {
     status.textContent = "Goes live when the sprint starts on 15 December.";
+    staleWarning.hidden = true;
     tableWrap.hidden = true;
     pager.hidden = true;
     message.hidden = true;
@@ -145,11 +166,13 @@ function render() {
     pager.hidden = true;
     searchWrap.hidden = true;
     status.textContent = error || "Loading the latest standings…";
+    staleWarning.hidden = true;
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
   }
 
   renderStatus(p);
+  staleWarning.hidden = !isStale(snapshot.generatedAt, p);
 
   const stats = sprintTotals(snapshot);
   totals.querySelectorAll("[data-total]").forEach((el) => {
@@ -182,7 +205,17 @@ function render() {
   tableWrap.hidden = false;
   rowsEl.innerHTML = sliced.items.map(row).join("");
   rowsEl.querySelectorAll("img").forEach((img) => {
-    img.addEventListener("error", () => (img.style.visibility = "hidden"));
+    img.addEventListener(
+      "error",
+      () => {
+        const fallback = document.createElement("span");
+        fallback.className = "avatar";
+        fallback.setAttribute("aria-hidden", "true");
+        fallback.textContent = initial(img.nextElementSibling.textContent);
+        img.replaceWith(fallback);
+      },
+      { once: true },
+    );
   });
   renderPager(sliced.page, sliced.totalPages);
 }
@@ -217,7 +250,9 @@ pager.addEventListener("click", (e) => {
   page = Number(button.dataset.page);
   syncPageUrl(page);
   render();
-  tableWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const barHeight = document.querySelector(".bar")?.offsetHeight ?? 0;
+  const top = tableWrap.getBoundingClientRect().top + window.scrollY - barHeight - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
 });
 
 const isMobile = window.matchMedia("(max-width: 600px)");
@@ -261,6 +296,10 @@ setInterval(() => {
     refresh();
   }
 }, 1000);
+setInterval(() => {
+  if (snapshot) staleWarning.hidden = !isStale(snapshot.generatedAt, phase());
+  if (snapshot && phase() !== "before") renderStatus(phase());
+}, 60_000);
 setInterval(() => {
   if (phase() === "live" && !source.mock) refresh();
 }, config.refreshMs);

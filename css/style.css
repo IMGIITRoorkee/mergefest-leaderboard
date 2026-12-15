@@ -170,6 +170,16 @@ p {
   margin-bottom: 24px;
 }
 
+.stale-warning {
+  padding: 10px 14px;
+  margin: -10px 0 20px;
+  border: 1px solid rgba(247, 208, 112, 0.35);
+  border-radius: 12px;
+  background: rgba(247, 208, 112, 0.08);
+  color: var(--gold);
+  font-size: 14px;
+}
+
 .totals {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -221,7 +231,6 @@ p {
     font-size: 20px;
   }
 }
-
 .tabs {
   display: inline-flex;
   padding: 4px;
@@ -394,6 +403,16 @@ p {
   height: 32px;
   border-radius: 50%;
   background: var(--navy);
+}
+
+.who .avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .who a {
