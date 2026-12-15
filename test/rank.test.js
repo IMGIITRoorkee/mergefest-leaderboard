@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { podiumPlaces, rankBoard } from "../js/rank.js";
+import { filterByHandle, podiumPlaces, rankBoard } from "../js/rank.js";
 
 const person = (handle, year, points, lastPointsAt = null) => ({
   handle,
@@ -65,6 +65,42 @@ test("bad numbers in the data count as zero", () => {
   const [row] = rankBoard([{ handle: "a", year: "1", points: "45", solved: { easy: "x" } }], "all");
   assert.equal(row.points, 45);
   assert.deepEqual(row.solved, { easy: 0, medium: 0, hard: 0 });
+});
+test("search matches part of a handle regardless of case and keeps ranks", () => {
+  const ranked = rankBoard(
+    [
+      person("alice", 2, 90, "2026-12-16"),
+      person("bob", 1, 60, "2026-12-17"),
+      person("Riya_K", 2, 30, "2026-12-18"),
+    ],
+    "all",
+  );
+  assert.deepEqual(
+    filterByHandle(ranked, "  riya ").map((r) => [r.rank, r.handle]),
+    [[3, "Riya_K"]],
+  );
+  assert.equal(filterByHandle(ranked, "").length, 3);
+  assert.deepEqual(filterByHandle(ranked, "nobody"), []);
+});
+
+test("search works on the 1st-year board and keeps unranked people unranked", () => {
+  const ranked = rankBoard(
+    [
+      person("senior", 2, 90, "2026-12-16"),
+      person("fresher1", 1, 45, "2026-12-17"),
+      person("fresher2", 1, 30, "2026-12-18"),
+      person("fresher_zero", 1, 0),
+    ],
+    "first",
+  );
+  assert.deepEqual(
+    filterByHandle(ranked, "fresher2").map((r) => [r.rank, r.handle]),
+    [[2, "fresher2"]],
+  );
+  assert.deepEqual(
+    filterByHandle(ranked, "zero").map((r) => [r.rank, r.handle]),
+    [[null, "fresher_zero"]],
+  );
 });
 
 test("the podium follows the selected board's tie-break at third place", () => {
