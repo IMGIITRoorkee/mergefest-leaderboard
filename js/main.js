@@ -96,7 +96,7 @@ function showSkeletonRows() {
 function render() {
   const p = phase();
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || !snapshot;
+  if (totals) totals.hidden = p === "before" || !snapshot;
   tabs.hidden = p === "before";
 
   if (p === "before") {
@@ -124,10 +124,12 @@ function render() {
   if (error) text += " Showing the last copy we loaded.";
   status.textContent = text;
 
-  const stats = sprintTotals(snapshot);
-  totals.querySelectorAll("[data-total]").forEach((el) => {
-    el.textContent = stats[el.dataset.total].toLocaleString("en-IN");
-  });
+  if (totals) {
+    const stats = sprintTotals(snapshot);
+    totals.querySelectorAll("[data-total]").forEach((el) => {
+      el.textContent = (stats[el.dataset.total] ?? 0).toLocaleString("en-IN");
+    });
+  }
 
   const rows = rankBoard(snapshot.contributors, board);
   if (!rows.length) {
