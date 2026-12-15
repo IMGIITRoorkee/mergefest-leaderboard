@@ -20,6 +20,8 @@ const source = pickSource(location.hostname, location.search);
 let snapshot = null;
 let error = "";
 let board = "all";
+let refreshing = false;
+let refreshTimer = null;
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -131,14 +133,36 @@ function render() {
 
 async function refresh() {
   if (phase() === "before") return render();
+  if (refreshing) return;
+  refreshing = true;
   try {
     snapshot = await loadStandings(source, phase());
     error = "";
   } catch (e) {
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
+  } finally {
+    refreshing = false;
   }
   render();
+}
+
+function shouldPoll() {
+  return phase() === "live" && !source.mock;
+}
+
+function stopRefreshTimer() {
+  if (refreshTimer !== null) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+}
+
+function startRefreshTimer() {
+  stopRefreshTimer();
+  refreshTimer = setInterval(() => {
+    if (shouldPoll()) refresh();
+  }, config.refreshMs);
 }
 
 tabs.querySelectorAll("button").forEach((button) => {
@@ -179,19 +203,48 @@ document.addEventListener("keydown", (e) => {
 });
 
 let lastPhase = phase();
+
 setInterval(() => {
+  if (document.hidden) return;
   if (phase() === "before") drawClock();
   if (phase() !== lastPhase) {
     lastPhase = phase();
     refresh();
   }
 }, 1000);
+
 setInterval(() => {
+  if (document.hidden) return;
   if (snapshot && phase() !== "before") renderStatus(phase());
 }, 60_000);
-setInterval(() => {
-  if (phase() === "live" && !source.mock) refresh();
-}, config.refreshMs);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    stopRefreshTimer();
+    return;
+  }
+
+  const currentPhase = phase();
+  const phaseChanged = currentPhase !== lastPhase;
+  lastPhase = currentPhase;
+
+  if (currentPhase === "before") {
+    drawClock();
+  } else if (snapshot) {
+    renderStatus(currentPhase);
+  }
+
+  startRefreshTimer();
+
+  if (shouldPoll() || phaseChanged || (!snapshot && currentPhase !== "before")) {
+    refresh();
+  }
+});
 
 drawClock();
-refresh();
+if (!document.hidden) {
+  startRefreshTimer();
+  refresh();
+} else {
+  render();
+}
