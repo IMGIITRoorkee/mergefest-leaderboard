@@ -8,6 +8,31 @@
       name="description"
       content="Live standings for MergeFest 2026, IMG's open-source sprint for 1st and 2nd years at IIT Roorkee."
     />
+
+    <meta
+      property="og:image"
+      content="https://mergefest.channeli.in/leaderboard/assets/preview_banner.png"
+    />
+    <meta
+      property="og:description"
+      content="Live standings for MergeFest 2026, IMG's open-source sprint for 1st and 2nd years at IIT Roorkee."
+    />
+    <meta property="og:title" content="Leaderboard · MergeFest 2026" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Leaderboard · MergeFest 2026" />
+    <meta
+      name="twitter:description"
+      content="Live standings for MergeFest 2026, IMG's open-source sprint for 1st and 2nd years at IIT Roorkee."
+    />
+    <meta
+      name="twitter:image"
+      content="https://mergefest.channeli.in/leaderboard/assets/preview_banner.png"
+    />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mergefest.channeli.in/leaderboard/" />
+
     <link rel="icon" href="assets/mg.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -39,6 +64,7 @@
       <div class="wrap">
         <h1 class="title">Leaderboard</h1>
         <p class="status" id="status">Goes live when the sprint starts on 15 December.</p>
+        <p class="sr-only" id="statusAnnouncement" role="status" aria-atomic="true"></p>
         <p class="stale-warning" id="staleWarning" hidden>These standings may be out of date.</p>
 
         <dl class="totals" id="totals" aria-label="Sprint totals" hidden>
@@ -72,6 +98,7 @@
           <button role="tab" aria-selected="true" data-board="all">Overall</button>
           <button role="tab" aria-selected="false" data-board="first">1st year</button>
         </div>
+        <ol class="podium" id="podium" aria-label="Top contributors" hidden></ol>
         <div class="search-wrap" id="searchWrap" hidden>
           <input
             type="search"
@@ -84,9 +111,15 @@
           />
         </div>
 
-        <div class="countdown" id="countdown">
+        <div
+          class="countdown"
+          id="countdown"
+          role="timer"
+          aria-label="Countdown until the leaderboard goes live"
+        >
           <p class="label">Leaderboard goes live in</p>
-          <div class="clock" id="clock"></div>
+          <p class="sr-only" id="countdownText" aria-live="off"></p>
+          <div class="clock" id="clock" aria-hidden="true"></div>
           <p class="hint">
             Points appear here a few minutes after each pull request merges. The first merge takes
             the top spot.
