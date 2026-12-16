@@ -382,11 +382,24 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+
+function phaseTitle(phase) {
+	const labels = {
+    before: "Starts soon",
+    live: "Live",
+    over: "Final standings",
+  };
+  return `${labels[phase]} · Leaderboard`;
+}
+
+
+
 let lastPhase = phase();
 setInterval(() => {
   if (phase() === "before") drawClock();
   if (phase() !== lastPhase) {
     lastPhase = phase();
+    document.title = phaseTitle(lastPhase);
     refresh();
   }
 }, 1000);
@@ -403,6 +416,7 @@ setInterval(() => {
   if (phase() === "live" && !source.mock) refresh();
 }, config.refreshMs);
 
+document.title = phaseTitle(lastPhase);
 drawClock();
 
 if (phase() === "before") {
