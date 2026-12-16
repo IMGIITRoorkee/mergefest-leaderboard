@@ -389,13 +389,6 @@ p {
 /* Gold — First place */
 .board tr.first td {
   background-color: #493b1e;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.13) 0px,
-    rgba(255, 255, 255, 0.13) 1px,
-    transparent 1px,
-    transparent 7px
-  );
   border-top: 1px solid #a88a45;
   border-bottom: 1px solid #80672f;
 }
@@ -407,13 +400,6 @@ p {
 /* Silver — Second place */
 .board tr.second td {
   background-color: #303d4b;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.15) 0px,
-    rgba(255, 255, 255, 0.15) 1px,
-    transparent 1px,
-    transparent 7px
-  );
   border-top: 1px solid #78899b;
   border-bottom: 1px solid #526273;
 }
@@ -425,13 +411,6 @@ p {
 /* Bronze — Third place */
 .board tr.third td {
   background-color: #493124;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.13) 0px,
-    rgba(255, 255, 255, 0.13) 1px,
-    transparent 1px,
-    transparent 7px
-  );
   border-top: 1px solid #946b4d;
   border-bottom: 1px solid #745039;
 }
