@@ -547,3 +547,99 @@ p {
     font-size: 13px;
   }
 }
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  :root {
+    color-scheme: light;
+    --bg: #fff;
+    --panel: #fff;
+    --line: #ccc;
+    --line2: #888;
+    --ink: #111;
+    --mute: #333;
+    --gold: #111;
+  }
+
+  .sky,
+  .preview-banner,
+  .bar,
+  .stale-warning,
+  .totals,
+  .tabs,
+  .search-wrap,
+  .countdown,
+  .pager,
+  .message,
+  .note,
+  .foot,
+  .who img,
+  .who .avatar {
+    display: none;
+  }
+
+  body {
+    font-size: 10pt;
+    line-height: 1.35;
+  }
+
+  main.band {
+    padding: 0;
+  }
+
+  .title {
+    margin-bottom: 4pt;
+    font-size: 24pt;
+  }
+
+  .status {
+    margin-bottom: 12pt;
+    font-size: inherit;
+  }
+
+  .table-wrap,
+  .board {
+    overflow: visible;
+  }
+
+  .board {
+    border: 0;
+    border-collapse: collapse;
+  }
+
+  .board thead {
+    display: table-header-group;
+  }
+
+  .board tr {
+    break-inside: avoid;
+  }
+
+  .board th,
+  .board td {
+    padding: 6pt 8pt;
+    font-size: inherit;
+  }
+
+  .board .year {
+    display: table-cell;
+  }
+
+  .board .points,
+  .board .rank {
+    font-size: inherit;
+  }
+
+  .board tr.top td {
+    background: transparent;
+  }
+
+  .who {
+    display: block;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+}
