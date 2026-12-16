@@ -1,11 +1,12 @@
 import { config } from "./config.js";
-import { loadStandings, phaseAt, pickSource } from "./data.js";
-import { filterByHandle, podiumPlaces, rankBoard } from "./rank.js";
+import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
+import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
+const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
 const totals = $("totals");
@@ -16,11 +17,13 @@ const searchInput = $("search");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
+const pager = $("pager");
 
 const source = pickSource(location.hostname, location.search);
 let snapshot = null;
 let error = "";
 let board = "all";
+let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -89,6 +92,67 @@ function row(c) {
   </tr>`;
 }
 
+function syncPageUrl(nextPage) {
+  const url = new URL(location.href);
+  if (nextPage <= 1) {
+    url.searchParams.delete("page");
+  } else {
+    url.searchParams.set("page", String(nextPage));
+  }
+  history.replaceState(null, "", url);
+}
+
+function pageButtons(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages = new Set([1, total, current - 1, current, current + 1]);
+  const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) out.push("…");
+    out.push(sorted[i]);
+  }
+  return out;
+}
+
+function renderPager(current, totalPages) {
+  const active = document.activeElement;
+  const focusedNav = active && pager.contains(active) ? active.dataset.nav : null;
+  const focusedPage = active && pager.contains(active) ? active.dataset.page : null;
+
+  if (totalPages <= 1) {
+    pager.hidden = true;
+    pager.innerHTML = "";
+    return;
+  }
+  pager.hidden = false;
+  const nums = pageButtons(current, totalPages)
+    .map((p) =>
+      p === "…"
+        ? `<span class="gap" aria-hidden="true">…</span>`
+        : `<button type="button" data-page="${p}"${p === current ? ' aria-current="page"' : ""}>${p}</button>`,
+    )
+    .join("");
+  pager.innerHTML = `
+    <button type="button" data-nav="prev" data-page="${current - 1}" aria-label="Previous page"${current === 1 ? " disabled" : ""}>←</button>
+    ${nums}
+    <button type="button" data-nav="next" data-page="${current + 1}" aria-label="Next page"${current === totalPages ? " disabled" : ""}>→</button>
+  `;
+
+  if (focusedNav) {
+    const target = pager.querySelector(`button[data-nav="${focusedNav}"]:not(:disabled)`);
+    const fallback = pager.querySelector('button[aria-current="page"]');
+    (target || fallback)?.focus({ preventScroll: true });
+  } else if (focusedPage) {
+    const target = pager.querySelector(
+      `button[data-page="${focusedPage}"]:not([data-nav]):not(:disabled)`,
+    );
+    const fallback = pager.querySelector('button[aria-current="page"]');
+    (target || fallback)?.focus({ preventScroll: true });
+  }
+}
+
 function renderStatus(p) {
   let text = p === "over" ? "Final standings." : "Live.";
   const updated = snapshot?.generatedAt ? formatUpdated(snapshot.generatedAt) : "";
@@ -106,18 +170,23 @@ function render() {
 
   if (p === "before") {
     status.textContent = "Goes live when the sprint starts on 15 December.";
+    staleWarning.hidden = true;
     tableWrap.hidden = true;
+    pager.hidden = true;
     message.hidden = true;
     return;
   }
   if (!snapshot) {
+    pager.hidden = true;
     searchWrap.hidden = true;
     status.textContent = error || "Loading the latest standings…";
+    staleWarning.hidden = true;
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
   }
 
   renderStatus(p);
+  staleWarning.hidden = !isStale(snapshot.generatedAt, p);
 
   const stats = sprintTotals(snapshot);
   totals.querySelectorAll("[data-total]").forEach((el) => {
@@ -125,26 +194,40 @@ function render() {
   });
 
   const ranked = rankBoard(snapshot.contributors, board);
-  const places = p === "over" ? podiumPlaces(ranked) : [];
+  const { places, rows } = splitPodium(ranked, p);
   podium.hidden = !places.length;
   renderContributors(podium, places.map(place).join(""));
 
   if (!ranked.length) {
+    pager.hidden = true;
     searchWrap.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
 
   const query = searchInput.value.trim();
-  const rows = filterByHandle(ranked, query);
-  if (!rows.length) {
-    showMessage(`No contributors matching "${query}".`);
+  searchWrap.hidden = !rows.length;
+  const filtered = filterByHandle(rows, query);
+  if (rows.length && !filtered.length) {
+    pager.hidden = true;
+    showMessage(
+      filterByHandle(places, query).length
+        ? "Matches are shown on the podium."
+        : `No contributors matching "${query}".`,
+    );
     return;
   }
 
+  const sliced = paginateBoard(filtered, page, PAGE_SIZE);
+  if (sliced.page !== page) {
+    page = sliced.page;
+    syncPageUrl(page);
+  }
+
   message.hidden = true;
-  tableWrap.hidden = false;
-  renderContributors(rowsEl, rows.map(row).join(""));
+  tableWrap.hidden = !rows.length;
+  renderContributors(rowsEl, sliced.items.map(row).join(""));
+  renderPager(sliced.page, sliced.totalPages);
 }
 
 function renderContributors(container, html) {
@@ -179,11 +262,24 @@ async function refresh() {
 tabs.querySelectorAll("button").forEach((button) => {
   button.addEventListener("click", () => {
     board = button.dataset.board;
+    page = 1;
+    syncPageUrl(1);
     tabs
       .querySelectorAll("button")
       .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
     render();
   });
+});
+
+pager.addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-page]");
+  if (!button || button.disabled) return;
+  page = Number(button.dataset.page);
+  syncPageUrl(page);
+  render();
+  const barHeight = document.querySelector(".bar")?.offsetHeight ?? 0;
+  const top = tableWrap.getBoundingClientRect().top + window.scrollY - barHeight - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
 });
 
 const isMobile = window.matchMedia("(max-width: 600px)");
@@ -193,7 +289,11 @@ const syncSearchPlaceholder = () => {
 syncSearchPlaceholder();
 isMobile.addEventListener("change", syncSearchPlaceholder);
 
-searchInput.addEventListener("input", () => render());
+searchInput.addEventListener("input", () => {
+  page = 1;
+  syncPageUrl(1);
+  render();
+});
 
 document.addEventListener("keydown", (e) => {
   const active = document.activeElement;
@@ -209,6 +309,8 @@ document.addEventListener("keydown", (e) => {
     searchInput.focus();
   } else if (e.key === "Escape" && (active === searchInput || searchInput.value)) {
     searchInput.value = "";
+    page = 1;
+    syncPageUrl(1);
     render();
   }
 });
@@ -222,6 +324,7 @@ setInterval(() => {
   }
 }, 1000);
 setInterval(() => {
+  if (snapshot) staleWarning.hidden = !isStale(snapshot.generatedAt, phase());
   if (snapshot && phase() !== "before") renderStatus(phase());
 }, 60_000);
 setInterval(() => {

@@ -170,6 +170,16 @@ p {
   margin-bottom: 24px;
 }
 
+.stale-warning {
+  padding: 10px 14px;
+  margin: -10px 0 20px;
+  border: 1px solid rgba(247, 208, 112, 0.35);
+  border-radius: 12px;
+  background: rgba(247, 208, 112, 0.08);
+  color: var(--gold);
+  font-size: 14px;
+}
+
 .totals {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -221,7 +231,6 @@ p {
     font-size: 20px;
   }
 }
-
 .tabs {
   display: inline-flex;
   padding: 4px;
@@ -518,6 +527,50 @@ p {
   color: var(--ink);
 }
 
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.pager button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    600 14px Poppins,
+    sans-serif;
+  cursor: pointer;
+}
+
+.pager button:hover:not(:disabled):not([aria-current="page"]) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pager button[aria-current="page"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  cursor: default;
+}
+
+.pager button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pager .gap {
+  padding: 0 4px;
+  color: var(--mute);
+}
+
 @media (max-width: 600px) {
   .board th,
   .board td {
@@ -537,5 +590,23 @@ p {
 
   .search-input {
     max-width: none;
+  }
+
+  .pager {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .pager button {
+    flex: 0 1 auto;
+    min-width: 32px;
+    min-height: 38px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .pager .gap {
+    padding: 0 2px;
+    font-size: 13px;
   }
 }
