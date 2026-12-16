@@ -1,20 +1,28 @@
 import { config } from "./config.js";
-import { loadStandings, phaseAt, pickSource } from "./data.js";
-import { rankBoard } from "./rank.js";
+import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
+import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard } from "./rank.js";
+import { formatUpdated } from "./time.js";
+import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
+const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
+const totals = $("totals");
 const tabs = $("tabs");
+const searchWrap = $("searchWrap");
+const searchInput = $("search");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
+const pager = $("pager");
 
 const source = pickSource(location.hostname, location.search);
 let snapshot = null;
 let error = "";
 let board = "all";
+let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -26,17 +34,8 @@ function phase() {
 }
 
 function escape(value) {
-  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&" + "#39;" };
   return String(value).replace(/[&<>"']/g, (c) => map[c]);
-}
-
-function formatTime(iso) {
-  return new Date(iso).toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
 
 function drawClock() {
@@ -58,12 +57,17 @@ function showMessage(text) {
   message.textContent = text;
 }
 
+// the data has no names, so the first letter of the handle stands in
+function initial(handle) {
+  return handle.charAt(0).toUpperCase();
+}
+
 function row(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
   const who = source.mock
-    ? `<span class="avatar"></span><span>${handle}</span>`
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><span>${handle}</span>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
   return `<tr class="${c.rank === 1 ? "top" : ""}">
     <td class="num rank">${c.rank ?? "–"}</td>
@@ -76,39 +80,146 @@ function row(c) {
   </tr>`;
 }
 
+function syncPageUrl(nextPage) {
+  const url = new URL(location.href);
+  if (nextPage <= 1) {
+    url.searchParams.delete("page");
+  } else {
+    url.searchParams.set("page", String(nextPage));
+  }
+  history.replaceState(null, "", url);
+}
+
+function pageButtons(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages = new Set([1, total, current - 1, current, current + 1]);
+  const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) out.push("…");
+    out.push(sorted[i]);
+  }
+  return out;
+}
+
+function renderPager(current, totalPages) {
+  const active = document.activeElement;
+  const focusedNav = active && pager.contains(active) ? active.dataset.nav : null;
+  const focusedPage = active && pager.contains(active) ? active.dataset.page : null;
+
+  if (totalPages <= 1) {
+    pager.hidden = true;
+    pager.innerHTML = "";
+    return;
+  }
+  pager.hidden = false;
+  const nums = pageButtons(current, totalPages)
+    .map((p) =>
+      p === "…"
+        ? `<span class="gap" aria-hidden="true">…</span>`
+        : `<button type="button" data-page="${p}"${p === current ? ' aria-current="page"' : ""}>${p}</button>`,
+    )
+    .join("");
+  pager.innerHTML = `
+    <button type="button" data-nav="prev" data-page="${current - 1}" aria-label="Previous page"${current === 1 ? " disabled" : ""}>←</button>
+    ${nums}
+    <button type="button" data-nav="next" data-page="${current + 1}" aria-label="Next page"${current === totalPages ? " disabled" : ""}>→</button>
+  `;
+
+  if (focusedNav) {
+    const target = pager.querySelector(`button[data-nav="${focusedNav}"]:not(:disabled)`);
+    const fallback = pager.querySelector('button[aria-current="page"]');
+    (target || fallback)?.focus({ preventScroll: true });
+  } else if (focusedPage) {
+    const target = pager.querySelector(
+      `button[data-page="${focusedPage}"]:not([data-nav]):not(:disabled)`,
+    );
+    const fallback = pager.querySelector('button[aria-current="page"]');
+    (target || fallback)?.focus({ preventScroll: true });
+  }
+}
+
+function renderStatus(p) {
+  let text = p === "over" ? "Final standings." : "Live.";
+  const updated = snapshot?.generatedAt ? formatUpdated(snapshot.generatedAt) : "";
+  if (updated) text += ` ${updated}.`;
+  if (error) text += " Showing the last copy we loaded.";
+  status.textContent = text;
+}
+
 function render() {
   const p = phase();
   countdown.hidden = p !== "before";
+  totals.hidden = p === "before" || !snapshot;
   tabs.hidden = p === "before";
+  searchWrap.hidden = p === "before";
 
   if (p === "before") {
     status.textContent = "Goes live when the sprint starts on 15 December.";
+    staleWarning.hidden = true;
     tableWrap.hidden = true;
+    pager.hidden = true;
     message.hidden = true;
     return;
   }
   if (!snapshot) {
+    pager.hidden = true;
+    searchWrap.hidden = true;
     status.textContent = error || "Loading the latest standings…";
+    staleWarning.hidden = true;
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
   }
 
-  let text = p === "over" ? "Final standings." : "Live.";
-  if (snapshot.generatedAt) text += ` Updated ${formatTime(snapshot.generatedAt)}.`;
-  if (error) text += " Showing the last copy we loaded.";
-  status.textContent = text;
+  renderStatus(p);
+  staleWarning.hidden = !isStale(snapshot.generatedAt, p);
 
-  const rows = rankBoard(snapshot.contributors, board);
-  if (!rows.length) {
+  const stats = sprintTotals(snapshot);
+  totals.querySelectorAll("[data-total]").forEach((el) => {
+    el.textContent = stats[el.dataset.total].toLocaleString("en-IN");
+  });
+
+  const ranked = rankBoard(snapshot.contributors, board);
+  if (!ranked.length) {
+    pager.hidden = true;
+    searchWrap.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
+
+  const query = searchInput.value.trim();
+  const filtered = filterByHandle(ranked, query);
+  if (!filtered.length) {
+    pager.hidden = true;
+    showMessage(`No contributors matching "${query}".`);
+    return;
+  }
+
+  const sliced = paginateBoard(filtered, page, PAGE_SIZE);
+  if (sliced.page !== page) {
+    page = sliced.page;
+    syncPageUrl(page);
+  }
+
   message.hidden = true;
   tableWrap.hidden = false;
-  rowsEl.innerHTML = rows.map(row).join("");
+  rowsEl.innerHTML = sliced.items.map(row).join("");
   rowsEl.querySelectorAll("img").forEach((img) => {
-    img.addEventListener("error", () => (img.style.visibility = "hidden"));
+    img.addEventListener(
+      "error",
+      () => {
+        const fallback = document.createElement("span");
+        fallback.className = "avatar";
+        fallback.setAttribute("aria-hidden", "true");
+        fallback.textContent = initial(img.nextElementSibling.textContent);
+        img.replaceWith(fallback);
+      },
+      { once: true },
+    );
   });
+  renderPager(sliced.page, sliced.totalPages);
 }
 
 async function refresh() {
@@ -126,11 +237,57 @@ async function refresh() {
 tabs.querySelectorAll("button").forEach((button) => {
   button.addEventListener("click", () => {
     board = button.dataset.board;
+    page = 1;
+    syncPageUrl(1);
     tabs
       .querySelectorAll("button")
       .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
     render();
   });
+});
+
+pager.addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-page]");
+  if (!button || button.disabled) return;
+  page = Number(button.dataset.page);
+  syncPageUrl(page);
+  render();
+  const barHeight = document.querySelector(".bar")?.offsetHeight ?? 0;
+  const top = tableWrap.getBoundingClientRect().top + window.scrollY - barHeight - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+});
+
+const isMobile = window.matchMedia("(max-width: 600px)");
+const syncSearchPlaceholder = () => {
+  searchInput.placeholder = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+};
+syncSearchPlaceholder();
+isMobile.addEventListener("change", syncSearchPlaceholder);
+
+searchInput.addEventListener("input", () => {
+  page = 1;
+  syncPageUrl(1);
+  render();
+});
+
+document.addEventListener("keydown", (e) => {
+  const active = document.activeElement;
+  const isTyping =
+    active &&
+    (active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT" ||
+      active.isContentEditable);
+
+  if (e.key === "/" && !isTyping && !searchWrap.hidden) {
+    e.preventDefault();
+    searchInput.focus();
+  } else if (e.key === "Escape" && (active === searchInput || searchInput.value)) {
+    searchInput.value = "";
+    page = 1;
+    syncPageUrl(1);
+    render();
+  }
 });
 
 let lastPhase = phase();
@@ -141,6 +298,10 @@ setInterval(() => {
     refresh();
   }
 }, 1000);
+setInterval(() => {
+  if (snapshot) staleWarning.hidden = !isStale(snapshot.generatedAt, phase());
+  if (snapshot && phase() !== "before") renderStatus(phase());
+}, 60_000);
 setInterval(() => {
   if (phase() === "live" && !source.mock) refresh();
 }, config.refreshMs);

@@ -39,10 +39,49 @@
       <div class="wrap">
         <h1 class="title">Leaderboard</h1>
         <p class="status" id="status">Goes live when the sprint starts on 15 December.</p>
+        <p class="stale-warning" id="staleWarning" hidden>These standings may be out of date.</p>
+
+        <dl class="totals" id="totals" aria-label="Sprint totals" hidden>
+          <div>
+            <dt>Merged PRs</dt>
+            <dd data-total="merged"></dd>
+          </div>
+          <div>
+            <dt>Total points</dt>
+            <dd data-total="points"></dd>
+          </div>
+          <div>
+            <dt>Contributors</dt>
+            <dd data-total="scorers"></dd>
+          </div>
+          <div>
+            <dt>Easy PRs</dt>
+            <dd data-total="easy"></dd>
+          </div>
+          <div>
+            <dt>Medium PRs</dt>
+            <dd data-total="medium"></dd>
+          </div>
+          <div>
+            <dt>Hard PRs</dt>
+            <dd data-total="hard"></dd>
+          </div>
+        </dl>
 
         <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
           <button role="tab" aria-selected="true" data-board="all">Overall</button>
           <button role="tab" aria-selected="false" data-board="first">1st year</button>
+        </div>
+        <div class="search-wrap" id="searchWrap" hidden>
+          <input
+            type="search"
+            id="search"
+            class="search-input"
+            placeholder="Search by handle"
+            aria-label="Search by handle"
+            autocomplete="off"
+            spellcheck="false"
+          />
         </div>
 
         <div class="countdown" id="countdown">
@@ -70,6 +109,7 @@
             <tbody id="rows"></tbody>
           </table>
         </div>
+        <nav class="pager" id="pager" aria-label="Leaderboard pages" hidden></nav>
         <p class="message" id="message" hidden></p>
 
         <p class="note">
