@@ -6,6 +6,7 @@ import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
+const statusAnnouncement = $("statusAnnouncement");
 const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
@@ -19,12 +20,15 @@ const rowsEl = $("rows");
 const message = $("message");
 const note = $("note");
 const pager = $("pager");
+const countdownText = $("countdownText");
 
 const source = pickSource(location.hostname, location.search);
 let snapshot = null;
 let error = "";
 let board = "all";
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
+let lastStatusAnnouncement = "";
+let hasRenderedStatus = false;
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -52,6 +56,28 @@ function drawClock() {
   clock.innerHTML = parts
     .map(([n, unit]) => `<div><b>${String(n).padStart(2, "0")}</b><span>${unit}</span></div>`)
     .join("");
+}
+
+function updateCountdownLabel() {
+  const left = Math.max(0, Math.floor((new Date(config.start).getTime() - Date.now()) / 1000));
+
+  const days = Math.floor(left / 86400);
+  const hours = Math.floor((left % 86400) / 3600);
+  const minutes = Math.floor((left % 3600) / 60);
+
+  const formatUnit = (value, unit) => `${value} ${unit}${value === 1 ? "" : "s"}`;
+
+  const parts = [];
+
+  if (days > 0) parts.push(formatUnit(days, "day"));
+  if (days > 0 || hours > 0) parts.push(formatUnit(hours, "hour"));
+  if (days > 0 || hours > 0 || minutes > 0) {
+    parts.push(formatUnit(minutes, "minute"));
+  }
+
+  countdownText.textContent = parts.length
+    ? `Starts in ${parts.join(", ")}`
+    : "Starts in less than a minute";
 }
 
 function showMessage(text) {
@@ -128,7 +154,9 @@ function renderPager(current, totalPages) {
     pager.innerHTML = "";
     return;
   }
+
   pager.hidden = false;
+
   const nums = pageButtons(current, totalPages)
     .map((p) =>
       p === "…"
@@ -136,6 +164,7 @@ function renderPager(current, totalPages) {
         : `<button type="button" data-page="${p}"${p === current ? ' aria-current="page"' : ""}>${p}</button>`,
     )
     .join("");
+
   pager.innerHTML = `
     <button type="button" data-nav="prev" data-page="${current - 1}" aria-label="Previous page"${current === 1 ? " disabled" : ""}>←</button>
     ${nums}
@@ -155,12 +184,39 @@ function renderPager(current, totalPages) {
   }
 }
 
+function announceStatus(text) {
+  if (!text || text === lastStatusAnnouncement) return;
+
+  statusAnnouncement.textContent = text;
+  lastStatusAnnouncement = text;
+}
+
 function renderStatus(p) {
-  let text = p === "over" ? "Final standings." : "Live.";
+  const label = p === "over" ? "Final standings." : "Live.";
   const updated = snapshot?.generatedAt ? formatUpdated(snapshot.generatedAt) : "";
-  if (updated) text += ` ${updated}.`;
-  if (error) text += " Showing the last copy we loaded.";
-  status.textContent = text;
+
+  let visibleText = label;
+
+  if (updated) visibleText += ` ${updated}.`;
+
+  if (error) {
+    visibleText += " Showing the last copy we loaded.";
+  }
+
+  status.textContent = visibleText;
+
+  const announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
+
+  if (!hasRenderedStatus) {
+    hasRenderedStatus = true;
+
+    if (!lastStatusAnnouncement) {
+      lastStatusAnnouncement = announcement;
+      return;
+    }
+  }
+
+  announceStatus(announcement);
 }
 
 function render() {
@@ -171,6 +227,8 @@ function render() {
   searchWrap.hidden = p === "before";
 
   if (p === "before") {
+    hasRenderedStatus = true;
+    updateCountdownLabel();
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
     tableWrap.hidden = true;
@@ -182,6 +240,7 @@ function render() {
     pager.hidden = true;
     searchWrap.hidden = true;
     status.textContent = error || "Loading the latest standings…";
+    if (error) announceStatus(error);
     staleWarning.hidden = true;
     showMessage(error ? "Couldn't load the standings." : "Loading…");
     return;
@@ -331,13 +390,23 @@ setInterval(() => {
     refresh();
   }
 }, 1000);
+
 setInterval(() => {
   if (snapshot) staleWarning.hidden = !isStale(snapshot.generatedAt, phase());
   if (snapshot && phase() !== "before") renderStatus(phase());
+  if (phase() === "before") {
+    updateCountdownLabel();
+  }
 }, 60_000);
+
 setInterval(() => {
   if (phase() === "live" && !source.mock) refresh();
 }, config.refreshMs);
 
 drawClock();
+
+if (phase() === "before") {
+  updateCountdownLabel();
+}
+
 refresh();
