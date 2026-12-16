@@ -382,17 +382,14 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-
 function phaseTitle(phase) {
-	const labels = {
+  const labels = {
     before: "Starts soon",
     live: "Live",
     over: "Final standings",
   };
   return `${labels[phase]} · Leaderboard`;
 }
-
-
 
 let lastPhase = phase();
 setInterval(() => {
