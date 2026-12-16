@@ -16,6 +16,17 @@ const podium = $("podium");
 const searchWrap = $("searchWrap");
 const searchInput = $("search");
 const tableWrap = $("tableWrap");
+const skipToStandings = $("skipToStandings");
+const leaderboardHeading = $("leaderboardHeading");
+
+skipToStandings.addEventListener("click", (event) => {
+  event.preventDefault();
+
+  const target = tableWrap.hidden ? leaderboardHeading : tableWrap;
+
+  target.focus();
+  target.scrollIntoView({ block: "start" });
+});
 const rowsEl = $("rows");
 const message = $("message");
 const note = $("note");
