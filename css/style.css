@@ -370,11 +370,6 @@ p {
   border-bottom: 0;
 }
 
-.board td:nth-child(2) {
-  width: 100%;
-  max-width: 0;
-}
-
 .board .num {
   text-align: right;
   white-space: nowrap;
@@ -403,12 +398,9 @@ p {
 }
 
 .who {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 0;
-  word-break: break-all;
   overflow-wrap: anywhere;
   font:
     500 15px "JetBrains Mono",
@@ -432,18 +424,13 @@ p {
   color: var(--ink);
 }
 
-.who > *,
 .who a {
-  min-width: 0;
-  word-break: break-all;
-  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
 .who a:hover {
   text-decoration: underline;
 }
-
 .message {
   padding: 28px;
   border: 1px dashed var(--line2);
@@ -548,9 +535,7 @@ p {
   .board .rank {
     width: 2.2em;
   }
-  .who {
-    grid-template-columns: minmax(0, 1fr);
-  }
+
   .search-input {
     max-width: none;
   }
