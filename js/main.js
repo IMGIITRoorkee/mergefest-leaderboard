@@ -127,7 +127,7 @@ function render() {
   if (totals) {
     const stats = sprintTotals(snapshot);
     totals.querySelectorAll("[data-total]").forEach((el) => {
-      el.textContent = (stats[el.dataset.total] ?? 0).toLocaleString("en-IN");
+       el.textContent = (stats[el.dataset.total] ?? 0).toLocaleString("en-IN");
     });
   }
 
