@@ -346,6 +346,7 @@ tabButtons.forEach((button) => {
 });
 
 tabs.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const i = tabButtons.indexOf(document.activeElement);
   if (i === -1) return;
   const last = tabButtons.length - 1;
