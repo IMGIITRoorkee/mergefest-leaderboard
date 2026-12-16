@@ -2,6 +2,7 @@ import { config } from "./config.js";
 import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { formatUpdated } from "./time.js";
+import { setupShare } from "./share.js";
 import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
@@ -380,6 +381,18 @@ document.addEventListener("keydown", (e) => {
     syncPageUrl(1);
     render();
   }
+});
+
+setupShare({
+  mock: source.mock,
+  query: () => searchInput.value,
+  current: () =>
+    snapshot && {
+      people: rankBoard(snapshot.contributors, board),
+      board,
+      final: phase() === "over",
+      generatedAt: snapshot.generatedAt,
+    },
 });
 
 let lastPhase = phase();

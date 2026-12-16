@@ -109,6 +109,9 @@
             autocomplete="off"
             spellcheck="false"
           />
+          <button type="button" class="share-open" id="shareOpen" aria-haspopup="dialog">
+            Share my rank
+          </button>
         </div>
 
         <div
@@ -151,6 +154,29 @@
         </p>
       </div>
     </main>
+
+    <dialog class="share" id="shareDialog" aria-labelledby="shareTitle">
+      <form method="dialog">
+        <button class="share-close" aria-label="Close">×</button>
+      </form>
+      <h2 id="shareTitle">Share my rank</h2>
+      <label for="shareHandle">Your GitHub handle</label>
+      <input
+        id="shareHandle"
+        class="search-input"
+        list="shareHandles"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+      />
+      <datalist id="shareHandles"></datalist>
+      <p class="share-hint" id="shareHint" role="status"></p>
+      <canvas class="share-preview" id="shareCanvas" role="img" hidden></canvas>
+      <div class="share-actions">
+        <button type="button" id="shareSend" hidden>Share</button>
+        <a id="shareDownload" hidden>Download</a>
+      </div>
+    </dialog>
 
     <footer class="band foot">
       <div class="wrap foot-in">
