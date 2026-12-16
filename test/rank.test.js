@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterByHandle, paginateBoard, rankBoard } from "../js/rank.js";
+import { filterByHandle, paginateBoard, rankBoard, splitPodium } from "../js/rank.js";
 
 const person = (handle, year, points, lastPointsAt = null) => ({
   handle,
@@ -158,4 +158,44 @@ test("clamps out-of-range, negative, fractional, and non-numeric page values", (
   assert.equal(paginateBoard(ranked, 99, 50).page, 2);
   assert.equal(paginateBoard(ranked, 2.9, 50).page, 2);
   assert.equal(paginateBoard(ranked, "abc", 50).page, 1);
+});
+
+test("the podium follows the selected board's tie-break at third place", () => {
+  const people = [
+    person("senior", 2, 90),
+    person("first", 1, 60),
+    person("late", 1, 30, "2026-12-20"),
+    person("early", 1, 30, "2026-12-18"),
+  ];
+  const winners = (board) =>
+    splitPodium(rankBoard(people, board), "over").places.map((c) => c.handle);
+  assert.deepEqual(winners("all"), ["senior", "first", "early"]);
+  assert.deepEqual(winners("first"), ["first", "early", "late"]);
+});
+
+test("the podium only includes ranked contributors", () => {
+  const people = [person("a", 1, 0), person("b", 2, 15)];
+  const rows = rankBoard(people, "all");
+  assert.deepEqual(splitPodium(rows, "over"), { places: [rows[0]], rows: [rows[1]] });
+  const first = rankBoard(people, "first");
+  assert.deepEqual(splitPodium(first, "over"), { places: [], rows: first });
+  assert.deepEqual(splitPodium([], "over"), { places: [], rows: [] });
+});
+
+test("only final standings move the top three out of the paginated table", () => {
+  const ranked = rankBoard(
+    Array.from({ length: 54 }, (_, i) => person(`u${i}`, 1, 100 - i)),
+    "all",
+  );
+  assert.deepEqual(splitPodium(ranked, "live"), { places: [], rows: ranked });
+  const { places, rows } = splitPodium(ranked, "over");
+  assert.deepEqual(
+    places.map((c) => c.rank),
+    [1, 2, 3],
+  );
+  const first = paginateBoard(rows, 1).items;
+  const second = paginateBoard(rows, 2).items;
+  assert.equal(first[0].rank, 4);
+  assert.equal(second[0].rank, 54);
+  assert.deepEqual([...places, ...first, ...second], ranked);
 });
