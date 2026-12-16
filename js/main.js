@@ -208,9 +208,12 @@ function renderStatus(p) {
   const announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
 
   if (!hasRenderedStatus) {
-    lastStatusAnnouncement = announcement;
     hasRenderedStatus = true;
-    return;
+
+    if (!lastStatusAnnouncement) {
+      lastStatusAnnouncement = announcement;
+      return;
+    }
   }
 
   announceStatus(announcement);
