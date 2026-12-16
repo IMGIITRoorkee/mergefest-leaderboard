@@ -370,6 +370,11 @@ p {
   border-bottom: 0;
 }
 
+.board td:nth-child(2) {
+  width: 100%;
+  max-width: 0;
+}
+
 .board .num {
   text-align: right;
   white-space: nowrap;
@@ -398,14 +403,17 @@ p {
 }
 
 .who {
-  display: flex;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  word-break: break-all;
+  overflow-wrap: anywhere;
   font:
     500 15px "JetBrains Mono",
     monospace;
 }
-
 .who img,
 .who .avatar {
   width: 32px;
@@ -424,7 +432,11 @@ p {
   color: var(--ink);
 }
 
+.who > *,
 .who a {
+  min-width: 0;
+  word-break: break-all;
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
@@ -533,14 +545,11 @@ p {
   .brand span {
     display: none;
   }
-  .who {
-    max-width: 130px;
+  .board .rank {
+    width: 2.2em;
   }
-
-  .who a {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .who {
+    grid-template-columns: minmax(0, 1fr);
   }
   .search-input {
     max-width: none;
@@ -573,6 +582,7 @@ p {
   :root {
     color-scheme: light;
     --bg: #fff;
+    --navy: #fff;
     --panel: #fff;
     --line: #ccc;
     --line2: #888;
@@ -633,6 +643,11 @@ p {
 
   .board tr {
     break-inside: avoid;
+  }
+
+  .board th {
+    position: static;
+    top: auto;
   }
 
   .board th,
