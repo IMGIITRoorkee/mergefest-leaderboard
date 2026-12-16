@@ -43,6 +43,8 @@ npm run check
 
 CI runs the same ones on your pull request.
 
+For the Chromium browser and accessibility checks, run `npx playwright install chromium` once, then `npm run test:e2e`.
+
 ## Picking an issue
 
 Issues are labelled [`easy`](https://github.com/IMGIITRoorkee/mergefest-leaderboard/labels/easy) (1st years only, 15 points), [`medium`](https://github.com/IMGIITRoorkee/mergefest-leaderboard/labels/medium) (30) or [`hard`](https://github.com/IMGIITRoorkee/mergefest-leaderboard/labels/hard) (60).

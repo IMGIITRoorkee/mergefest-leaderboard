@@ -33,6 +33,12 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Test the leaderboard in Chromium
+        run: npm run test:e2e
+
   secrets:
     name: No secrets committed
     runs-on: ubuntu-latest
