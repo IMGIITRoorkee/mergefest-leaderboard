@@ -17,6 +17,7 @@ const searchInput = $("search");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
+const note = $("note");
 const pager = $("pager");
 
 const source = pickSource(location.hostname, location.search);
@@ -29,7 +30,8 @@ if (source.mock) {
   $("previewBanner").hidden = false;
 }
 document.querySelectorAll("[data-home]").forEach((a) => (a.href = config.homeUrl));
-
+const rulesUrl = `${config.homeUrl.replace(/\/?$/, "/")}#rules`;
+document.querySelectorAll("[data-rules]").forEach((a) => (a.href = rulesUrl));
 function phase() {
   return source.mock ? source.phase : phaseAt(Date.now());
 }
@@ -188,7 +190,13 @@ function render() {
   renderStatus(p);
   staleWarning.hidden = !isStale(snapshot.generatedAt, p);
 
+  if (snapshot.tiers?.easy && snapshot.tiers?.medium && snapshot.tiers?.hard) {
+    const { easy, medium, hard } = snapshot.tiers;
+    note.innerHTML = `Easy ${escape(easy.points)}, medium ${escape(medium.points)}, hard ${escape(hard.points)} points · ties go to whoever got there first · <a href="${escape(rulesUrl)}">Full rules</a>`;
+  }
+
   const stats = sprintTotals(snapshot);
+
   totals.querySelectorAll("[data-total]").forEach((el) => {
     el.textContent = stats[el.dataset.total].toLocaleString("en-IN");
   });
