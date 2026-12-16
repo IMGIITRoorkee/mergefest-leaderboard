@@ -61,17 +61,28 @@ function showMessage(text) {
 function row(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
-  // mock handles aren't real accounts, so no avatars or profile links for them
+
   const who = source.mock
     ? `<span class="avatar"></span><span>${handle}</span>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
+
   return `<tr class="${c.rank === 1 ? "top" : ""}">
-    <td class="num rank">${c.rank ?? "–"}</td>
-    <td><div class="who">${who}</div></td>
+    <th scope="row" class="num rank">${c.rank ?? "–"}</th>
+    <td>
+      <div class="who">
+        ${who}
+        <span class="mobile-meta" aria-hidden="true">
+          <span>Year ${c.year}</span>
+          <span>E: ${c.solved.easy}</span>
+          <span>M: ${c.solved.medium}</span>
+          <span>H: ${c.solved.hard}</span>
+        </span>
+      </div>
+    </td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
-    <td class="num">${c.solved.easy}</td>
-    <td class="num">${c.solved.medium}</td>
-    <td class="num">${c.solved.hard}</td>
+    <td class="num easy">${c.solved.easy}</td>
+    <td class="num medium">${c.solved.medium}</td>
+    <td class="num hard">${c.solved.hard}</td>
     <td class="num points">${c.points}</td>
   </tr>`;
 }

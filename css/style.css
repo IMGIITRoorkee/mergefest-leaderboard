@@ -365,19 +365,77 @@ p {
   color: var(--ink);
 }
 
+.mobile-meta {
+  display: none;
+}
+
+/* Visually hide content without removing it from the accessibility tree */
 @media (max-width: 600px) {
+  .board {
+    table-layout: fixed;
+  }
+
   .board th,
   .board td {
-    padding: 10px 8px;
+    padding: 12px 8px;
     font-size: 14px;
   }
 
+  .board .year,
+  .board .easy,
+  .board .medium,
+  .board .hard {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .board .rank {
+    width: 42px;
+  }
+
+  .board .points {
+    width: 82px;
+    font-size: 18px;
+  }
+
+  .who {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    min-width: 0;
+    width: 100%;
+  }
+
   .who img,
-  .who .avatar,
-  .board .year {
+  .who .avatar {
     display: none;
   }
 
+  .who > a,
+  .who > span:not(.mobile-meta) {
+    white-space: nowrap;
+  }
+
+  .mobile-meta {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    font:
+      11px Inter,
+      sans-serif;
+    color: var(--mute);
+  }
   .brand span {
     display: none;
   }
