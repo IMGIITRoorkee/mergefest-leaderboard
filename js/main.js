@@ -1,11 +1,13 @@
 import { config } from "./config.js";
 import { loadStandings, phaseAt, pickSource } from "./data.js";
 import { rankBoard } from "./rank.js";
+import { formatEndCountdown } from "./time.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
 const countdown = $("countdown");
 const clock = $("clock");
+const endCountdown = $("endCountdown");
 const tabs = $("tabs");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
@@ -50,6 +52,13 @@ function drawClock() {
   clock.innerHTML = parts
     .map(([n, unit]) => `<div><b>${String(n).padStart(2, "0")}</b><span>${unit}</span></div>`)
     .join("");
+}
+function drawEndCountdown() {
+  const end = new Date(config.end).getTime();
+  const now = Date.now();
+  const text = formatEndCountdown(end, now);
+  endCountdown.textContent = text;
+  endCountdown.hidden = phase() !== "live" || text === "";
 }
 
 function showMessage(text) {
@@ -136,6 +145,7 @@ tabs.querySelectorAll("button").forEach((button) => {
 let lastPhase = phase();
 setInterval(() => {
   if (phase() === "before") drawClock();
+  drawEndCountdown();
   if (phase() !== lastPhase) {
     lastPhase = phase();
     refresh();
@@ -146,4 +156,5 @@ setInterval(() => {
 }, config.refreshMs);
 
 drawClock();
+drawEndCountdown();
 refresh();
