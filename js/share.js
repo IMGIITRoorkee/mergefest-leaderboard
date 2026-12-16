@@ -1,4 +1,4 @@
-// "Share my rank": draws a 1080 × 1080 card of one person's standing on a <canvas>, entirely in
+// "Share your rank": draws a 1080 × 1080 card of one person's standing on a <canvas>, entirely in
 // the browser. Nothing is uploaded. The text helpers are kept free of the DOM so they can be tested.
 
 export const CARD_SIZE = 1080;
@@ -307,7 +307,7 @@ function canShareFiles() {
   }
 }
 
-// Wires up the "Share my rank" button and its dialog.
+// Wires up the "Share your rank" button and its dialog.
 // `current()` returns { people, board, final, generatedAt } for the board on screen, or null.
 // `query()` returns what's typed in the search box, to fill the handle in for the reader.
 export function setupShare({ current, query, mock }) {

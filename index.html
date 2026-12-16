@@ -94,9 +94,14 @@
           </div>
         </dl>
 
-        <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
-          <button role="tab" aria-selected="true" data-board="all">Overall</button>
-          <button role="tab" aria-selected="false" data-board="first">1st year</button>
+        <div class="board-bar">
+          <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
+            <button role="tab" aria-selected="true" data-board="all">Overall</button>
+            <button role="tab" aria-selected="false" data-board="first">1st year</button>
+          </div>
+          <button type="button" class="share-open" id="shareOpen" aria-haspopup="dialog">
+            Share your rank
+          </button>
         </div>
         <ol class="podium" id="podium" aria-label="Top contributors" hidden></ol>
         <div class="search-wrap" id="searchWrap" hidden>
@@ -109,9 +114,6 @@
             autocomplete="off"
             spellcheck="false"
           />
-          <button type="button" class="share-open" id="shareOpen" aria-haspopup="dialog">
-            Share my rank
-          </button>
         </div>
 
         <div
@@ -159,7 +161,7 @@
       <form method="dialog">
         <button class="share-close" aria-label="Close">×</button>
       </form>
-      <h2 id="shareTitle">Share my rank</h2>
+      <h2 id="shareTitle">Share your rank</h2>
       <label for="shareHandle">Your GitHub handle</label>
       <input
         id="shareHandle"

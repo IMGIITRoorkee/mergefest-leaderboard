@@ -259,14 +259,7 @@ p {
 }
 
 .search-wrap {
-  display: flex;
-  gap: 10px;
   margin-bottom: 18px;
-}
-
-.search-wrap .search-input {
-  flex: 1;
-  min-width: 0;
 }
 
 .share-open,
@@ -284,9 +277,27 @@ p {
   cursor: pointer;
 }
 
+.board-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.board-bar .tabs {
+  margin-bottom: 0;
+}
+
+/* The button belongs to the board, so it shows and hides with the tabs */
+.tabs[hidden] + .share-open {
+  display: none;
+}
+
 .share-open {
-  background: transparent;
-  color: var(--mute);
+  border-color: rgba(247, 208, 112, 0.45);
+  color: var(--gold);
 }
 
 .share-open:hover,
@@ -709,6 +720,11 @@ p {
     max-width: none;
   }
 
+  .share-open {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
   .pager {
     flex-wrap: nowrap;
     gap: 4px;
@@ -751,6 +767,7 @@ p {
   .totals,
   .tabs,
   .search-wrap,
+  .share-open,
   .countdown,
   .pager,
   .message,
