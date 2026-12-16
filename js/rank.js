@@ -53,3 +53,9 @@ export function paginateBoard(rows, page = 1, pageSize = PAGE_SIZE) {
     total,
   };
 }
+
+export function splitPodium(ranked, phase) {
+  if (phase !== "over") return { places: [], rows: ranked };
+  const places = ranked.slice(0, 3).filter((c) => c.rank !== null);
+  return { places, rows: ranked.slice(places.length) };
+}

@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
-import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard } from "./rank.js";
+import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
 
@@ -11,6 +11,7 @@ const countdown = $("countdown");
 const clock = $("clock");
 const totals = $("totals");
 const tabs = $("tabs");
+const podium = $("podium");
 const searchWrap = $("searchWrap");
 const searchInput = $("search");
 const tableWrap = $("tableWrap");
@@ -64,16 +65,27 @@ function initial(handle) {
   return handle.charAt(0).toUpperCase();
 }
 
-function row(c) {
+function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
-  const who = source.mock
+  return source.mock
     ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><span>${handle}</span>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
+}
+
+function place(c) {
+  return `<li>
+    <div class="who">${contributor(c)}</div>
+    <span>${c.points} pts</span>
+    <strong>${c.rank}</strong>
+  </li>`;
+}
+
+function row(c) {
   return `<tr class="${c.rank === 1 ? "top" : ""}">
     <td class="num rank">${c.rank ?? "–"}</td>
-    <td><div class="who">${who}</div></td>
+    <td><div class="who">${contributor(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
     <td class="num">${c.solved.easy}</td>
     <td class="num">${c.solved.medium}</td>
@@ -190,6 +202,10 @@ function render() {
   });
 
   const ranked = rankBoard(snapshot.contributors, board);
+  const { places, rows } = splitPodium(ranked, p);
+  podium.hidden = !places.length;
+  renderContributors(podium, places.map(place).join(""));
+
   if (!ranked.length) {
     pager.hidden = true;
     searchWrap.hidden = true;
@@ -198,10 +214,15 @@ function render() {
   }
 
   const query = searchInput.value.trim();
-  const filtered = filterByHandle(ranked, query);
-  if (!filtered.length) {
+  searchWrap.hidden = !rows.length;
+  const filtered = filterByHandle(rows, query);
+  if (rows.length && !filtered.length) {
     pager.hidden = true;
-    showMessage(`No contributors matching "${query}".`);
+    showMessage(
+      filterByHandle(places, query).length
+        ? "Matches are shown on the podium."
+        : `No contributors matching "${query}".`,
+    );
     return;
   }
 
@@ -212,9 +233,14 @@ function render() {
   }
 
   message.hidden = true;
-  tableWrap.hidden = false;
-  rowsEl.innerHTML = sliced.items.map(row).join("");
-  rowsEl.querySelectorAll("img").forEach((img) => {
+  tableWrap.hidden = !rows.length;
+  renderContributors(rowsEl, sliced.items.map(row).join(""));
+  renderPager(sliced.page, sliced.totalPages);
+}
+
+function renderContributors(container, html) {
+  container.innerHTML = html;
+  container.querySelectorAll("img").forEach((img) => {
     img.addEventListener(
       "error",
       () => {
@@ -227,7 +253,6 @@ function render() {
       { once: true },
     );
   });
-  renderPager(sliced.page, sliced.totalPages);
 }
 
 async function refresh() {
