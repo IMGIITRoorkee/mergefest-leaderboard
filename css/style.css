@@ -8,6 +8,9 @@
   --ink: #f3f5f4;
   --mute: #a7b2b9;
   --gold: #f7d070;
+  --easy: #86efac;
+  --medium: #fde047;
+  --hard: #fca5a5;
 }
 
 * {
@@ -350,6 +353,18 @@ p {
     sans-serif;
   text-align: left;
   white-space: nowrap;
+}
+
+.board th[title="Easy issues solved"] {
+  color: var(--easy);
+}
+
+.board th[title="Medium issues solved"] {
+  color: var(--medium);
+}
+
+.board th[title="Hard issues solved"] {
+  color: var(--hard);
 }
 
 .board td {
