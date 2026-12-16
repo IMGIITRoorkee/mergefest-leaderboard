@@ -61,8 +61,12 @@ function showMessage(text) {
 function initial(handle) {
   return handle.charAt(0).toUpperCase();
 }
-
-function row(c) {
+function solvedCell(value) {
+  return value === 0
+    ? `<span class="zero">0</span>`
+    : value;
+}
+function row(c){
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars or profile links for them
@@ -73,9 +77,9 @@ function row(c) {
     <td class="num rank">${c.rank ?? "–"}</td>
     <td><div class="who">${who}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
-    <td class="num">${c.solved.easy}</td>
-    <td class="num">${c.solved.medium}</td>
-    <td class="num">${c.solved.hard}</td>
+        <td class="num">${solvedCell(c.solved.easy)}</td>
+    <td class="num">${solvedCell(c.solved.medium)}</td>
+    <td class="num">${solvedCell(c.solved.hard)}</td>
     <td class="num points">${c.points}</td>
   </tr>`;
 }
