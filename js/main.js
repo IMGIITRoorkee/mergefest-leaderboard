@@ -1,5 +1,13 @@
 import { config } from "./config.js";
-import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
+import {
+  cacheKey,
+  isStale,
+  loadStandings,
+  phaseAt,
+  pickSource,
+  readCachedStandings,
+  writeCachedStandings,
+} from "./data.js";
 import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { setupShare } from "./share.js";
@@ -26,7 +34,9 @@ const countdownText = $("countdownText");
 const profileEl = $("profile");
 
 const source = pickSource(location.hostname, location.search);
+const storageKey = cacheKey(source);
 let snapshot = null;
+let fromCache = false;
 let error = "";
 let board = "all";
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
@@ -309,20 +319,28 @@ function announceStatus(text) {
 }
 
 function renderStatus(p) {
-  const label = p === "over" ? "Final standings." : "Live.";
   const updated = snapshot?.generatedAt ? formatUpdated(snapshot.generatedAt) : "";
+  let visibleText;
+  let announcement;
 
-  let visibleText = label;
-
-  if (updated) visibleText += ` ${updated}.`;
-
-  if (error) {
-    visibleText += " Showing the last copy we loaded.";
+  if (fromCache) {
+    visibleText = "From your last visit.";
+    if (updated) visibleText += ` ${updated}.`;
+    visibleText += error ? " Couldn't load fresh standings." : " Refreshing…";
+    announcement = error
+      ? `From your last visit. ${error} Couldn't load fresh standings.`
+      : "From your last visit. Refreshing.";
+  } else {
+    const label = p === "over" ? "Final standings." : "Live.";
+    visibleText = label;
+    if (updated) visibleText += ` ${updated}.`;
+    if (error) {
+      visibleText += " Showing the last copy we loaded.";
+    }
+    announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
   }
 
   status.textContent = visibleText;
-
-  const announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
 
   if (!hasRenderedStatus) {
     hasRenderedStatus = true;
@@ -443,8 +461,11 @@ function renderContributors(container, html) {
 async function refresh() {
   if (phase() === "before") return render();
   try {
-    snapshot = await loadStandings(source, phase());
+    const fresh = await loadStandings(source, phase());
+    snapshot = fresh;
+    fromCache = false;
     error = "";
+    writeCachedStandings(storageKey, fresh);
   } catch (e) {
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
@@ -590,6 +611,15 @@ window.addEventListener("hashchange", () => {
   }
   wasProfile = isProfile;
 });
+
+if (phase() !== "before") {
+  const cached = readCachedStandings(storageKey);
+  if (cached) {
+    snapshot = cached;
+    fromCache = true;
+    render();
+  }
+}
 
 drawClock();
 
