@@ -4,6 +4,7 @@ import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { formatDateTime, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
+import { phaseTitle } from "./title.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -522,21 +523,11 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-function phaseTitle(phase) {
-  const labels = {
-    before: "Starts soon",
-    live: "Live",
-    over: "Final standings",
-  };
-  return `${labels[phase]} · Leaderboard`;
-}
-
 let lastPhase = phase();
 setInterval(() => {
   if (phase() === "before") drawClock();
   if (phase() !== lastPhase) {
     lastPhase = phase();
-    document.title = phaseTitle(lastPhase);
     refresh();
   }
 }, 1000);
@@ -584,8 +575,6 @@ window.addEventListener("hashchange", () => {
   }
   wasProfile = isProfile;
 });
-
-document.title = phaseTitle(lastPhase);
 
 drawClock();
 
