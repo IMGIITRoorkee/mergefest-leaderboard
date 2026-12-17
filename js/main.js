@@ -119,7 +119,6 @@ function initial(handle) {
 function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
-
   const profileRoute = `#/u/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars for them
   return source.mock
@@ -134,9 +133,7 @@ const podiumRanks = {
 };
 
 function place(c) {
-  const achievement = podiumRanks[c.rank];
-
-  return `<li class="${achievement ? achievement.className : ""}">
+  return `<li>
     <div class="who">${contributor(c)}</div>
     <span>${c.points} pts</span>
     <strong>${c.rank}</strong>
@@ -145,12 +142,12 @@ function place(c) {
 
 function row(c) {
   const achievement = podiumRanks[c.rank];
-  const rankDisplay = achievement
-    ? `<span class="rank-badge">
-        <span>${c.rank}</span>
-        <span class="rank-medal" aria-hidden="true">${achievement.medal}</span>
-      </span>`
-    : (c.rank ?? "–");
+  const rankDisplay = `
+  <span class="rank-badge">
+    <span class="rank-number">${c.rank ?? "–"}</span>
+    <span class="rank-medal" aria-hidden="true">${achievement ? achievement.medal : ""}</span>
+  </span>
+`;
 
   return `<tr class="${achievement ? achievement.className : ""}">
     <td class="num rank">${rankDisplay}</td>

@@ -561,22 +561,29 @@ p {
 
 /* Medal and position label */
 .rank-badge {
-  display: block;
-  position: relative;
-  width: 100%;
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .rank-medal {
-  position: absolute;
-  left: calc(50% + 12px);
-  top: calc(50% + 1px);
-  transform: translateY(-50%);
+  position: static;
+  transform: none;
   display: inline-block;
   width: 1em;
+  flex-shrink: 0;
   text-align: center;
-  line-height: 1;
   font-size: 22px;
+  line-height: 1;
+}
+
+.rank-number {
+  display: inline-block;
+  width: 1.2em;
+  text-align: center;
+  flex-shrink: 0;
 }
 
 .who {
@@ -783,8 +790,10 @@ p {
     display: none;
   }
   .board .rank {
-    width: 4.2em;
-    min-width: 4.2em;
+    width: 2.2em;
+    min-width: 2.2em;
+    padding-left: 2px;
+    padding-right: 2px;
   }
 
   .search-input {
@@ -807,6 +816,9 @@ p {
   .pager .gap {
     padding: 0 2px;
     font-size: 13px;
+  }
+  .rank-medal {
+    display: none;
   }
 }
 
