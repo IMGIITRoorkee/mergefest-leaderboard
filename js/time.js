@@ -13,8 +13,11 @@ export function formatEndCountdown(end, now) {
     ? `Ends in ${label(days, "day")}, ${label(hours, "hour")}`
     : `Ends in ${label(hours, "hour")}, ${label(minutes, "minute")}`;
 }
-function formatDateTime(ms) {
-  return new Date(ms).toLocaleString("en-IN", {
+
+export function formatDateTime(ms) {
+  const time = new Date(ms).getTime();
+  if (!Number.isFinite(time)) return "";
+  return new Date(time).toLocaleString("en-IN", {
     day: "numeric",
     month: "short",
     hour: "numeric",
