@@ -585,7 +585,6 @@ window.addEventListener("hashchange", () => {
   wasProfile = isProfile;
 });
 
-
 document.title = phaseTitle(lastPhase);
 
 drawClock();
