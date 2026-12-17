@@ -441,16 +441,41 @@ async function refresh() {
   render();
 }
 
-tabs.querySelectorAll("button").forEach((button) => {
-  button.addEventListener("click", () => {
-    board = button.dataset.board;
-    page = 1;
-    syncPageUrl(1);
-    tabs
-      .querySelectorAll("button")
-      .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
-    render();
+const tabButtons = [...tabs.querySelectorAll("button")];
+
+function selectTab(button) {
+  board = button.dataset.board;
+  page = 1;
+  syncPageUrl(1);
+  tabButtons.forEach((b) => {
+    const selected = b === button;
+    b.setAttribute("aria-selected", String(selected));
+    b.tabIndex = selected ? 0 : -1;
   });
+  tableWrap.setAttribute("aria-labelledby", button.id);
+  render();
+}
+
+tabButtons.forEach((button) => {
+  button.addEventListener("click", () => selectTab(button));
+});
+
+tabs.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const i = tabButtons.indexOf(document.activeElement);
+  if (i === -1) return;
+  const last = tabButtons.length - 1;
+  const moves = {
+    ArrowRight: i === last ? 0 : i + 1,
+    ArrowLeft: i === 0 ? last : i - 1,
+    Home: 0,
+    End: last,
+  };
+  if (!Object.hasOwn(moves, e.key)) return;
+  e.preventDefault();
+  const next = tabButtons[moves[e.key]];
+  next.focus();
+  selectTab(next);
 });
 
 pager.addEventListener("click", (e) => {
