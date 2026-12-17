@@ -380,8 +380,12 @@ p {
     sans-serif;
 }
 
-.board tr.top td {
+.board tr.top {
   background: rgba(247, 208, 112, 0.07);
+}
+
+.board tr.top > * {
+  background: transparent;
 }
 
 .board tr.top .rank {
