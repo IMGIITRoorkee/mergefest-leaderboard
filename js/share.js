@@ -12,6 +12,9 @@ const COLORS = {
   line: "rgba(255, 255, 255, 0.16)",
 };
 
+// What the card says instead of a rank for people on 0 points
+const UNRANKED = "Not ranked yet";
+
 // Same medal colours as the podium
 const MEDALS = ["#f7d070", "#ced9e9", "#efad83"];
 
@@ -19,12 +22,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
-function ordinal(n) {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return n + (["th", "st", "nd", "rd"][n % 10] ?? "th");
 }
 
 // "28 Dec 2026" in IST, the sprint's own time zone, whatever the reader's clock says
@@ -46,7 +43,6 @@ export function shareCardText(person, { board = "all", final = false, generatedA
   return {
     handle: String(person.handle),
     rank: person.rank ? `#${person.rank}` : null,
-    place: person.rank ? `${ordinal(person.rank)} place` : "Not ranked yet",
     board: board === "first" ? "1st-year board" : "Overall board",
     points: plural(Number(person.points) || 0, "point"),
     issues: plural(easy + medium + hard, "issue") + " solved",
@@ -233,7 +229,7 @@ export function drawShareCard(canvas, text, { avatar = null, logo = null } = {})
   } else {
     ctx.fillStyle = COLORS.ink;
     ctx.font = "600 84px Poppins, sans-serif";
-    ctx.fillText(text.place, S / 2, 715);
+    ctx.fillText(UNRANKED, S / 2, 715);
   }
   ctx.fillStyle = COLORS.mute;
   ctx.font = "500 34px Inter, sans-serif";
@@ -271,7 +267,7 @@ const avatars = new Map();
 let logoPromise = null;
 
 // Loads what a card needs: the avatar (none for mock handles, which aren't real accounts), the
-// logo and the fonts. Avatars are cached, so retyping a handle doesn't fetch it again.
+// logo and the fonts. Avatars are cached, so opening the same card again doesn't fetch it again.
 export async function loadCardAssets(handle, { mock = false, logoUrl = "assets/mg.png" } = {}) {
   const key = handle.toLowerCase();
   if (!mock && !avatars.has(key)) avatars.set(key, loadAvatar(handle));
@@ -288,14 +284,11 @@ export function cardFileName(handle) {
   return `mergefest-2026-${String(handle).replace(/[^\w-]/g, "")}.png`;
 }
 
-// Finds someone by handle, ignoring case and a leading "@"
-export function findPerson(people, typed) {
-  const handle = String(typed ?? "")
-    .trim()
-    .replace(/^@/, "")
-    .toLowerCase();
-  if (!handle) return null;
-  return people.find((p) => p.handle.toLowerCase() === handle) ?? null;
+// Finds someone by handle, ignoring case, since profile links can be typed in any case
+export function findPerson(people, handle) {
+  const target = String(handle ?? "").toLowerCase();
+  if (!target) return null;
+  return people.find((p) => p.handle.toLowerCase() === target) ?? null;
 }
 
 function canShareFiles() {
@@ -358,14 +351,9 @@ export function setupShare({ current, mock }) {
     const person = state ? findPerson(rankBoard(state.contributors, board), handle) : null;
     setReady(false);
     blob = null;
-    if (!state) {
-      hint.textContent = "The standings haven't loaded yet.";
-      return;
-    }
-    if (!person) {
-      hint.textContent = `Couldn't find ${handle} on this board.`;
-      return;
-    }
+    // The button is only on a loaded profile, and the switch only shows for 1st years, so the
+    // person is always there
+    if (!person) return;
     hint.textContent = "Making your image…";
     const text = shareCardText(person, { ...state, board });
     const assets = await loadCardAssets(person.handle, { mock });
@@ -373,7 +361,7 @@ export function setupShare({ current, mock }) {
     drawShareCard(canvas, text, assets);
     canvas.setAttribute(
       "aria-label",
-      `${text.handle}: ${text.rank ?? text.place} on the ${text.board}, ${text.points}, ${text.issues}. ${text.stamp}.`,
+      `${text.handle}: ${text.rank ?? UNRANKED} on the ${text.board}, ${text.points}, ${text.issues}. ${text.stamp}.`,
     );
     const made = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (mine !== token || !made) return;

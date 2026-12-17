@@ -56,29 +56,14 @@ test("people on 0 points aren't given a rank", () => {
   const [p] = rankBoard([person("new_kid", 1, 0)], "all");
   const text = shareCardText(p, {});
   assert.equal(text.rank, null);
-  assert.equal(text.place, "Not ranked yet");
   assert.equal(text.points, "0 points");
   assert.equal(text.issues, "0 issues solved");
 });
 
-test("singulars and ordinals read correctly", () => {
+test("singulars read correctly", () => {
   const text = shareCardText({ handle: "x", rank: 1, points: 1, solved: { easy: 1 } }, {});
   assert.equal(text.points, "1 point");
   assert.equal(text.issues, "1 issue solved");
-  const place = (rank) => shareCardText({ handle: "x", rank, points: 15, solved: {} }, {}).place;
-  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(place), [
-    "1st place",
-    "2nd place",
-    "3rd place",
-    "4th place",
-    "11th place",
-    "12th place",
-    "13th place",
-    "21st place",
-    "22nd place",
-    "101st place",
-    "111th place",
-  ]);
 });
 
 test("the top three get the podium colours", () => {
@@ -93,10 +78,10 @@ test("dates are shown in IST", () => {
   assert.equal(formatCardDate("not a date"), "");
 });
 
-test("a handle is found whatever its case, with or without @", () => {
+test("a handle is found whatever its case", () => {
   const people = rankBoard([person("Riya_K", 1, 30), person("riya", 1, 15)], "all");
   assert.equal(findPerson(people, "riya_k").handle, "Riya_K");
-  assert.equal(findPerson(people, "  @RIYA ").handle, "riya");
+  assert.equal(findPerson(people, "RIYA").handle, "riya");
   assert.equal(findPerson(people, "riy"), null);
   assert.equal(findPerson(people, ""), null);
 });
