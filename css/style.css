@@ -756,3 +756,241 @@ p {
   white-space: nowrap;
   border: 0;
 }
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-bottom: 18px;
+  padding: 0 14px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    500 14px Poppins,
+    Inter,
+    sans-serif;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.profile-card {
+  margin-bottom: 28px;
+  padding: clamp(20px, 3vw, 28px);
+  border: 1px solid var(--line2);
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.avatar-lg,
+.avatar-lg-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--navy);
+  flex: none;
+}
+
+.avatar-lg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font:
+    600 22px "JetBrains Mono",
+    monospace;
+  color: var(--ink);
+}
+
+.profile-handle {
+  margin: 0 0 4px;
+  font:
+    600 clamp(22px, 3vw, 28px) / 1.2 "JetBrains Mono",
+    monospace;
+  word-break: break-word;
+}
+
+.profile-meta {
+  margin: 0;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.profile-meta a {
+  color: var(--gold);
+  text-decoration: none;
+}
+
+.profile-meta a:hover {
+  text-decoration: underline;
+}
+
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.stat-item {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(15, 29, 46, 0.45);
+}
+
+.stat-item dt {
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.stat-item dd {
+  margin: 4px 0 0;
+  font:
+    600 24px/1.2 Poppins,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-item .stat-points {
+  color: var(--gold);
+}
+
+.section-title {
+  margin: 0 0 14px;
+  font:
+    600 20px/1.3 Poppins,
+    Inter,
+    sans-serif;
+}
+
+.pr-table .repo {
+  font:
+    500 14px "JetBrains Mono",
+    monospace;
+  white-space: nowrap;
+}
+
+.pr-table .pr-date {
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.pr-link {
+  color: var(--gold);
+  font:
+    500 14px "JetBrains Mono",
+    monospace;
+  text-decoration: none;
+}
+
+.pr-link:hover {
+  text-decoration: underline;
+}
+
+.tier {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font:
+    600 12px/1.6 Poppins,
+    Inter,
+    sans-serif;
+  text-transform: capitalize;
+  border: 1px solid var(--line2);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.tier-easy {
+  color: #8ce0a8;
+  border-color: rgba(140, 224, 168, 0.35);
+}
+
+.tier-medium {
+  color: var(--gold);
+  border-color: rgba(247, 208, 112, 0.35);
+}
+
+.tier-hard {
+  color: #ff9c9c;
+  border-color: rgba(255, 156, 156, 0.35);
+}
+
+@media (max-width: 800px) {
+  .profile-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .stat-item dd {
+    font-size: 20px;
+  }
+
+  .pr-table thead {
+    display: none;
+  }
+
+  .pr-table tbody tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    grid-template-areas:
+      "repo repo repo points"
+      "tier issue date pr";
+    align-items: center;
+    gap: 6px 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pr-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .pr-table tbody td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .pr-table .repo {
+    grid-area: repo;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pr-table .points {
+    grid-area: points;
+    font-size: 16px;
+  }
+
+  .pr-table .pr-tier {
+    grid-area: tier;
+  }
+
+  .pr-table .pr-issue {
+    grid-area: issue;
+    text-align: left;
+    color: var(--mute);
+    font-size: 13px;
+  }
+
+  .pr-table .pr-date {
+    grid-area: date;
+    font-size: 12px;
+    white-space: normal;
+  }
+
+  .pr-table .pr-link-cell {
+    grid-area: pr;
+  }
+}
