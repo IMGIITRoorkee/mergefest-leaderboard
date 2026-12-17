@@ -96,7 +96,6 @@ function initial(handle) {
   return handle.charAt(0).toUpperCase();
 }
 
-
 function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
