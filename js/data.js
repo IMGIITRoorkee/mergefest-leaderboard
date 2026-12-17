@@ -1,5 +1,7 @@
 import { config } from "./config.js";
 
+export const SNAPSHOT_VERSION = 1;
+
 const mockFiles = {
   full: "mock/snapshot.json",
   empty: "mock/empty.json",
@@ -59,4 +61,61 @@ async function fetchJson(url) {
     throw new Error("The leaderboard data looks wrong.");
   }
   return data;
+}
+
+export function cacheKey(source) {
+  return source?.mock ? `mergefest.standings.${source.url}` : "mergefest.standings.live";
+}
+
+export function parseCachedStandings(raw) {
+  if (typeof raw !== "string" || !raw) return null;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  if (data.version !== SNAPSHOT_VERSION) return null;
+  if (!Array.isArray(data.contributors)) return null;
+  if (!data.contributors.every((c) => c && typeof c === "object" && typeof c.handle === "string")) {
+    return null;
+  }
+  if (
+    data.events !== undefined &&
+    (!Array.isArray(data.events) || !data.events.every((e) => e && typeof e === "object"))
+  ) {
+    return null;
+  }
+  return data;
+}
+
+function defaultStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function readCachedStandings(key, storage = defaultStorage()) {
+  if (!storage || !key) return null;
+  try {
+    return parseCachedStandings(storage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedStandings(key, snapshot, storage = defaultStorage()) {
+  if (!storage || !key) return false;
+  if (!snapshot || snapshot.version !== SNAPSHOT_VERSION || !Array.isArray(snapshot.contributors)) {
+    return false;
+  }
+  try {
+    storage.setItem(key, JSON.stringify(snapshot));
+    return true;
+  } catch {
+    return false;
+  }
 }
