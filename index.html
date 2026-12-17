@@ -176,16 +176,10 @@
         <button class="share-close" aria-label="Close">×</button>
       </form>
       <h2 id="shareTitle">Share your rank</h2>
-      <label for="shareHandle">Your GitHub handle</label>
-      <input
-        id="shareHandle"
-        class="search-input"
-        list="shareHandles"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-      />
-      <datalist id="shareHandles"></datalist>
+      <div class="tabs share-boards" id="shareBoards" role="group" aria-label="Board" hidden>
+        <button type="button" data-board="all" aria-pressed="true">Overall</button>
+        <button type="button" data-board="first" aria-pressed="false">1st year</button>
+      </div>
       <p class="share-hint" id="shareHint" role="status"></p>
       <canvas class="share-preview" id="shareCanvas" role="img" hidden></canvas>
       <div class="share-actions">

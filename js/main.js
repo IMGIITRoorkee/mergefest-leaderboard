@@ -30,6 +30,15 @@ let snapshot = null;
 let error = "";
 let board = "all";
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
+const openShare = setupShare({
+  mock: source.mock,
+  current: () =>
+    snapshot && {
+      contributors: snapshot.contributors,
+      final: phase() === "over",
+      generatedAt: snapshot.generatedAt,
+    },
+});
 let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
 let boardScrollY = 0;
@@ -212,6 +221,7 @@ function renderProfile(handle) {
           <h2 class="profile-handle">${escapedHandle}</h2>
           <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
         </div>
+        ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
       </div>
       <dl class="profile-stats" aria-label="Contributor stats">
         ${rankItems.join("")}
@@ -523,18 +533,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-setupShare({
-  mock: source.mock,
-  query: () => searchInput.value,
-  current: () =>
-    snapshot && {
-      people: rankBoard(snapshot.contributors, board),
-      board,
-      final: phase() === "over",
-      generatedAt: snapshot.generatedAt,
-    },
-});
-
 let lastPhase = phase();
 setInterval(() => {
   if (phase() === "before") drawClock();
@@ -571,6 +569,11 @@ document.addEventListener("click", (e) => {
     boardScrollY = window.scrollY;
     enteredFromBoard = true;
   }
+});
+
+profileEl.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-share]");
+  if (button) openShare(button.dataset.share);
 });
 
 window.addEventListener("hashchange", () => {

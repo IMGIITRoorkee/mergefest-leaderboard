@@ -1,6 +1,8 @@
 // "Share your rank": draws a 1080 × 1080 card of one person's standing on a <canvas>, entirely in
 // the browser. Nothing is uploaded. The text helpers are kept free of the DOM so they can be tested.
 
+import { rankBoard } from "./rank.js";
+
 export const CARD_SIZE = 1080;
 
 const COLORS = {
@@ -286,7 +288,7 @@ export function cardFileName(handle) {
   return `mergefest-2026-${String(handle).replace(/[^\w-]/g, "")}.png`;
 }
 
-// Finds the person a typed handle means: an exact match, ignoring case and a leading "@".
+// Finds someone by handle, ignoring case and a leading "@"
 export function findPerson(people, typed) {
   const handle = String(typed ?? "")
     .trim()
@@ -307,23 +309,22 @@ function canShareFiles() {
   }
 }
 
-// Wires up the "Share your rank" button and its dialog.
-// `current()` returns { people, board, final, generatedAt } for the board on screen, or null.
-// `query()` returns what's typed in the search box, to fill the handle in for the reader.
-export function setupShare({ current, query, mock }) {
+// Everyone is on the overall board, and 1st years have their own board too
+export function boardsFor(year) {
+  return year === 1 ? ["all", "first"] : ["all"];
+}
+
+// Wires up the "Share your rank" dialog and returns open(handle), or null if the browser can't
+// show it. `current()` returns { contributors, final, generatedAt } for the loaded standings.
+export function setupShare({ current, mock }) {
   const $ = (id) => document.getElementById(id);
-  const open = $("shareOpen");
   const dialog = $("shareDialog");
-  const input = $("shareHandle");
-  const list = $("shareHandles");
+  const boards = $("shareBoards");
   const hint = $("shareHint");
   const canvas = $("shareCanvas");
   const send = $("shareSend");
   const download = $("shareDownload");
-  if (!open || !dialog || typeof dialog.showModal !== "function") {
-    open?.remove();
-    return;
-  }
+  if (!dialog || typeof dialog.showModal !== "function") return null;
 
   const sharing = canShareFiles();
   send.hidden = !sharing;
@@ -331,7 +332,8 @@ export function setupShare({ current, query, mock }) {
   let blob = null;
   let fileName = "";
   let url = "";
-  let timer = 0;
+  let handle = "";
+  let board = "all";
 
   function setReady(ready) {
     canvas.hidden = !ready;
@@ -344,30 +346,28 @@ export function setupShare({ current, query, mock }) {
     }
   }
 
+  function showBoard() {
+    for (const button of boards.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.board === board));
+    }
+  }
+
   async function update() {
     const mine = ++token;
     const state = current();
-    const typed = input.value.trim();
-    const person = state ? findPerson(state.people, typed) : null;
+    const person = state ? findPerson(rankBoard(state.contributors, board), handle) : null;
     setReady(false);
     blob = null;
     if (!state) {
       hint.textContent = "The standings haven't loaded yet.";
       return;
     }
-    if (!typed) {
-      hint.textContent = "Type your GitHub handle to make your image.";
-      return;
-    }
     if (!person) {
-      hint.textContent =
-        state.board === "first"
-          ? `No one called "${typed}" on the 1st-year board. 2nd years can switch to Overall.`
-          : `No one called "${typed}" on this board.`;
+      hint.textContent = `Couldn't find ${handle} on this board.`;
       return;
     }
     hint.textContent = "Making your image…";
-    const text = shareCardText(person, state);
+    const text = shareCardText(person, { ...state, board });
     const assets = await loadCardAssets(person.handle, { mock });
     if (mine !== token) return;
     drawShareCard(canvas, text, assets);
@@ -386,32 +386,13 @@ export function setupShare({ current, query, mock }) {
     setReady(true);
   }
 
-  function scheduleUpdate() {
-    clearTimeout(timer);
-    timer = setTimeout(update, 150);
-  }
-
-  open.addEventListener("click", () => {
-    const state = current();
-    list.innerHTML = "";
-    for (const p of state?.people ?? []) {
-      const option = document.createElement("option");
-      option.value = p.handle;
-      list.append(option);
-    }
-    // Searching for yourself first fills the handle in
-    const typed = query().trim();
-    const exact = state && findPerson(state.people, typed);
-    const matches = state
-      ? state.people.filter((p) => p.handle.toLowerCase().includes(typed.toLowerCase()))
-      : [];
-    const guess = exact ?? (typed && matches.length === 1 ? matches[0] : null);
-    if (guess) input.value = guess.handle;
-    dialog.showModal();
+  boards.addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-board]");
+    if (!button || button.dataset.board === board) return;
+    board = button.dataset.board;
+    showBoard();
     update();
   });
-
-  input.addEventListener("input", scheduleUpdate);
 
   send.addEventListener("click", async () => {
     if (!blob) return;
@@ -428,4 +409,15 @@ export function setupShare({ current, query, mock }) {
     token++;
     setReady(false);
   });
+
+  return function open(who) {
+    const state = current();
+    const person = state && findPerson(state.contributors, who);
+    handle = person?.handle ?? String(who);
+    board = "all";
+    boards.hidden = boardsFor(person?.year).length < 2;
+    showBoard();
+    dialog.showModal();
+    update();
+  };
 }

@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { rankBoard } from "../js/rank.js";
-import { cardFileName, findPerson, fitText, formatCardDate, shareCardText } from "../js/share.js";
+import { findContributorProfile } from "../js/profile.js";
+import {
+  boardsFor,
+  cardFileName,
+  findPerson,
+  fitText,
+  formatCardDate,
+  shareCardText,
+} from "../js/share.js";
 
 const person = (handle, year, points, solved = { easy: 0, medium: 0, hard: 0 }) => ({
   handle,
@@ -117,4 +125,25 @@ test("text too long even at the smallest size gets an ellipsis", () => {
 test("the file name only uses safe characters", () => {
   assert.equal(cardFileName("riya-k"), "mergefest-2026-riya-k.png");
   assert.equal(cardFileName('a/../"b'), "mergefest-2026-ab.png");
+});
+
+test("only 1st years can pick a board", () => {
+  assert.deepEqual(boardsFor(1), ["all", "first"]);
+  assert.deepEqual(boardsFor(2), ["all"]);
+});
+
+test("the card shows the same ranks as the profile page", () => {
+  const snapshot = {
+    contributors: [
+      person("second_year", 2, 120),
+      person("first_year", 1, 60),
+      person("another_first", 1, 30),
+    ],
+    events: [],
+  };
+  const profile = findContributorProfile(snapshot, "First_Year");
+  const card = (board) =>
+    shareCardText(findPerson(rankBoard(snapshot.contributors, board), "First_Year"), { board });
+  assert.equal(card("all").rank, `#${profile.overallRank}`);
+  assert.equal(card("first").rank, `#${profile.firstYearRank}`);
 });
