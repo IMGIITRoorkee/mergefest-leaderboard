@@ -770,7 +770,6 @@ p {
 
 .skip-link:focus-visible {
   transform: translateY(0);
-  
 }
 
 .back-link {
