@@ -136,12 +136,22 @@ function place(c) {
 
 function row(c) {
   return `<tr class="${c.rank === 1 ? "top" : ""}">
-    <td class="num rank">${c.rank ?? "–"}</td>
-    <td><div class="who">${contributor(c)}</div></td>
+    <th scope="row" class="num rank">${c.rank ?? "–"}</th>
+    <td>
+      <div class="who">
+        ${contributor(c)}
+        <span class="mobile-meta" aria-hidden="true">
+          <span>Year ${c.year}</span>
+          <span>E: ${c.solved.easy}</span>
+          <span>M: ${c.solved.medium}</span>
+          <span>H: ${c.solved.hard}</span>
+        </span>
+      </div>
+    </td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
-    <td class="num">${c.solved.easy}</td>
-    <td class="num">${c.solved.medium}</td>
-    <td class="num">${c.solved.hard}</td>
+    <td class="num easy">${c.solved.easy}</td>
+    <td class="num medium">${c.solved.medium}</td>
+    <td class="num hard">${c.solved.hard}</td>
     <td class="num points">${c.points}</td>
   </tr>`;
 }
