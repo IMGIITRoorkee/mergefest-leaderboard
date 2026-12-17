@@ -320,7 +320,6 @@ export function setupShare({ current, mock }) {
   if (!dialog || typeof dialog.showModal !== "function") return null;
 
   const sharing = canShareFiles();
-  send.hidden = !sharing;
   let token = 0;
   let blob = null;
   let fileName = "";
@@ -329,8 +328,9 @@ export function setupShare({ current, mock }) {
   let board = "all";
 
   function setReady(ready) {
+    // Share and Download only show once there's an image to send
     canvas.hidden = !ready;
-    send.disabled = !ready;
+    send.hidden = !sharing || !ready;
     download.hidden = !ready;
     if (!ready && url) {
       URL.revokeObjectURL(url);
