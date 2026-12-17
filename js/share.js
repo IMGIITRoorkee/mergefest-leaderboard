@@ -1,0 +1,411 @@
+// "Share your rank": draws a 1080 × 1080 card of one person's standing on a <canvas>, entirely in
+// the browser. Nothing is uploaded. The text helpers are kept free of the DOM so they can be tested.
+
+import { rankBoard } from "./rank.js";
+
+export const CARD_SIZE = 1080;
+
+const COLORS = {
+  ink: "#f3f5f4",
+  mute: "#a7b2b9",
+  navy: "#15263a",
+  line: "rgba(255, 255, 255, 0.16)",
+};
+
+// What the card says instead of a rank for people on 0 points
+const UNRANKED = "Not ranked yet";
+
+// Same medal colours as the podium
+const MEDALS = ["#f7d070", "#ced9e9", "#efad83"];
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+// "28 Dec 2026" in IST, the sprint's own time zone, whatever the reader's clock says
+export function formatCardDate(iso) {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return "";
+  const ist = new Date(t + 5.5 * 3600_000);
+  return `${ist.getUTCDate()} ${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}`;
+}
+
+// Everything the card says about a person, as plain strings.
+// `person` is a row from rankBoard(); `context` says which board and which snapshot it came from.
+export function shareCardText(person, { board = "all", final = false, generatedAt } = {}) {
+  const solved = person.solved ?? {};
+  const easy = Number(solved.easy) || 0;
+  const medium = Number(solved.medium) || 0;
+  const hard = Number(solved.hard) || 0;
+  const date = generatedAt ? formatCardDate(generatedAt) : "";
+  return {
+    handle: String(person.handle),
+    rank: person.rank ? `#${person.rank}` : null,
+    board: board === "first" ? "1st-year board" : "Overall board",
+    points: plural(Number(person.points) || 0, "point"),
+    issues: plural(easy + medium + hard, "issue") + " solved",
+    tiers: [
+      ["Easy", easy],
+      ["Medium", medium],
+      ["Hard", hard],
+    ],
+    stamp: final ? "Final standings" : date ? `Live standings · ${date}` : "Live standings",
+    medal: person.rank && person.rank <= 3 ? MEDALS[person.rank - 1] : MEDALS[0],
+  };
+}
+
+// Picks the largest font size from maxSize down to minSize at which `text` fits `maxWidth`, and
+// shortens it with an ellipsis if even minSize is too wide. `measure(text, size)` returns a width.
+export function fitText(measure, text, maxWidth, maxSize, minSize) {
+  for (let size = maxSize; size >= minSize; size -= 2) {
+    if (measure(text, size) <= maxWidth) return { text, size };
+  }
+  let cut = text;
+  while (cut.length > 1 && measure(`${cut}…`, minSize) > maxWidth) cut = cut.slice(0, -1);
+  return { text: `${cut}…`, size: minSize };
+}
+
+// The fonts the page already loads. The card waits for them so it never falls back to a system font.
+const FONTS = [
+  '700 40px "Poppins"',
+  '600 40px "Poppins"',
+  '500 40px "Inter"',
+  '500 40px "JetBrains Mono"',
+];
+
+export async function fontsReady(doc = document) {
+  if (!doc.fonts) return;
+  await Promise.all(FONTS.map((f) => doc.fonts.load(f).catch(() => null)));
+}
+
+// avatars.githubusercontent.com answers with `Access-Control-Allow-Origin: *`, so with
+// crossOrigin set the avatar doesn't taint the canvas. github.com/<handle>.png redirects without
+// that header, which is why it isn't used here. A missing avatar resolves to null.
+export function loadAvatar(handle, { timeoutMs = 4000 } = {}) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const done = (value) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    img.crossOrigin = "anonymous";
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = `https://avatars.githubusercontent.com/${encodeURIComponent(handle)}?size=320`;
+  });
+}
+
+function loadImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function drawBackground(ctx, S) {
+  const base = ctx.createLinearGradient(0, 0, S * 0.6, S);
+  base.addColorStop(0, "#1c2a37");
+  base.addColorStop(0.55, "#111f30");
+  base.addColorStop(1, "#0d1a2a");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, S, S);
+
+  // The same warm haze as the page background
+  for (const [x, y, r, color] of [
+    [0.16, 0.44, 0.42, "rgba(120, 118, 82, 0.5)"],
+    [0.7, 0.3, 0.36, "rgba(110, 108, 78, 0.38)"],
+    [0.88, 0.82, 0.4, "rgba(70, 82, 90, 0.45)"],
+  ]) {
+    const g = ctx.createRadialGradient(x * S, y * S, 0, x * S, y * S, r * S);
+    g.addColorStop(0, color);
+    g.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, S, S);
+  }
+
+  // Grid, fading out from the top right
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.07)";
+  ctx.lineWidth = 1;
+  const fade = ctx.createRadialGradient(S * 0.82, S * 0.18, 0, S * 0.82, S * 0.18, S * 0.5);
+  fade.addColorStop(0, "rgba(255, 255, 255, 0.09)");
+  fade.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.strokeStyle = fade;
+  for (let p = 0; p <= S; p += 40) {
+    ctx.beginPath();
+    ctx.moveTo(p + 0.5, 0);
+    ctx.lineTo(p + 0.5, S);
+    ctx.moveTo(0, p + 0.5);
+    ctx.lineTo(S, p + 0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Dot screen
+  ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+  for (let y = 6; y < S; y += 14) {
+    for (let x = 6; x < S; x += 14) ctx.fillRect(x, y, 1.5, 1.5);
+  }
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawAvatar(ctx, avatar, handle, cx, cy, r, ring) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+  ctx.strokeStyle = ring;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = COLORS.navy;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  if (avatar) {
+    ctx.drawImage(avatar, cx - r, cy - r, r * 2, r * 2);
+  } else {
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = `600 ${Math.round(r * 0.9)}px Poppins, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(handle.charAt(0).toUpperCase(), cx, cy + r * 0.05);
+  }
+  ctx.restore();
+}
+
+// Draws the card. `avatar` and `logo` are loaded images or null.
+export function drawShareCard(canvas, text, { avatar = null, logo = null } = {}) {
+  const S = CARD_SIZE;
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d");
+  const M = 88; // outer margin
+  drawBackground(ctx, S);
+
+  // Header: logo and event name, board on the right
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  if (logo) ctx.drawImage(logo, M, M - 4, 66, 56);
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = "600 38px Poppins, sans-serif";
+  ctx.fillText("MergeFest 2026", M + (logo ? 86 : 0), M + 40);
+  ctx.textAlign = "right";
+  ctx.fillStyle = COLORS.mute;
+  ctx.font = "500 30px Inter, sans-serif";
+  ctx.fillText(text.board, S - M, M + 38);
+
+  // Avatar and handle
+  const cy = 340;
+  drawAvatar(ctx, avatar, text.handle, S / 2, cy, 112, text.medal);
+  const measure = (t, size) => {
+    ctx.font = `500 ${size}px "JetBrains Mono", monospace`;
+    return ctx.measureText(t).width;
+  };
+  const handle = fitText(measure, `@${text.handle}`, S - 2 * M, 56, 30);
+  ctx.textAlign = "center";
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = `500 ${handle.size}px "JetBrains Mono", monospace`;
+  ctx.fillText(handle.text, S / 2, cy + 112 + 84);
+
+  // Rank: the biggest thing on the card. People on 0 points have none, so they get words instead.
+  if (text.rank) {
+    ctx.fillStyle = text.medal;
+    ctx.font = "700 190px Poppins, sans-serif";
+    ctx.fillText(text.rank, S / 2, 745);
+  } else {
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = "600 84px Poppins, sans-serif";
+    ctx.fillText(UNRANKED, S / 2, 715);
+  }
+  ctx.fillStyle = COLORS.mute;
+  ctx.font = "500 34px Inter, sans-serif";
+  ctx.fillText(`${text.points} · ${text.issues}`, S / 2, 805);
+
+  // Easy / medium / hard chips
+  const chipW = 220;
+  const chipH = 72;
+  const gap = 24;
+  let x = S / 2 - (chipW * 3 + gap * 2) / 2;
+  for (const [label, n] of text.tiers) {
+    roundRect(ctx, x, 850, chipW, chipH, 18);
+    ctx.fillStyle = "rgba(12, 24, 38, 0.62)";
+    ctx.fill();
+    ctx.strokeStyle = COLORS.line;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = "600 32px Poppins, sans-serif";
+    ctx.fillText(`${n} ${label}`, x + chipW / 2, 850 + 47);
+    x += chipW + gap;
+  }
+
+  // Footer
+  ctx.font = "500 26px Inter, sans-serif";
+  ctx.fillStyle = COLORS.mute;
+  ctx.textAlign = "left";
+  ctx.fillText(text.stamp, M, S - 64);
+  ctx.textAlign = "right";
+  ctx.fillText("mergefest.channeli.in/leaderboard", S - M, S - 64);
+}
+
+const avatars = new Map();
+let logoPromise = null;
+
+// Loads what a card needs: the avatar (none for mock handles, which aren't real accounts), the
+// logo and the fonts. Avatars are cached, so opening the same card again doesn't fetch it again.
+export async function loadCardAssets(handle, { mock = false, logoUrl = "assets/mg.png" } = {}) {
+  const key = handle.toLowerCase();
+  if (!mock && !avatars.has(key)) avatars.set(key, loadAvatar(handle));
+  logoPromise ??= loadImage(logoUrl);
+  const [avatar, logo] = await Promise.all([
+    mock ? null : avatars.get(key),
+    logoPromise,
+    fontsReady(),
+  ]);
+  return { avatar, logo };
+}
+
+export function cardFileName(handle) {
+  return `mergefest-2026-${String(handle).replace(/[^\w-]/g, "")}.png`;
+}
+
+// Finds someone by handle, ignoring case, since profile links can be typed in any case
+export function findPerson(people, handle) {
+  const target = String(handle ?? "").toLowerCase();
+  if (!target) return null;
+  return people.find((p) => p.handle.toLowerCase() === target) ?? null;
+}
+
+function canShareFiles() {
+  try {
+    const probe = new File([""], "probe.png", { type: "image/png" });
+    return (
+      typeof navigator.share === "function" && navigator.canShare?.({ files: [probe] }) === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Everyone is on the overall board, and 1st years have their own board too
+export function boardsFor(year) {
+  return year === 1 ? ["all", "first"] : ["all"];
+}
+
+// Wires up the "Share your rank" dialog and returns open(handle), or null if the browser can't
+// show it. `current()` returns { contributors, final, generatedAt } for the loaded standings.
+export function setupShare({ current, mock }) {
+  const $ = (id) => document.getElementById(id);
+  const dialog = $("shareDialog");
+  const boards = $("shareBoards");
+  const hint = $("shareHint");
+  const canvas = $("shareCanvas");
+  const send = $("shareSend");
+  const download = $("shareDownload");
+  if (!dialog || typeof dialog.showModal !== "function") return null;
+
+  const sharing = canShareFiles();
+  let token = 0;
+  let blob = null;
+  let fileName = "";
+  let url = "";
+  let handle = "";
+  let board = "all";
+
+  function setReady(ready) {
+    // Share and Download only show once there's an image to send
+    canvas.hidden = !ready;
+    send.hidden = !sharing || !ready;
+    download.hidden = !ready;
+    if (!ready && url) {
+      URL.revokeObjectURL(url);
+      url = "";
+      download.removeAttribute("href");
+    }
+  }
+
+  function showBoard() {
+    for (const button of boards.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.board === board));
+    }
+  }
+
+  async function update() {
+    const mine = ++token;
+    const state = current();
+    const person = state ? findPerson(rankBoard(state.contributors, board), handle) : null;
+    setReady(false);
+    blob = null;
+    // The button is only on a loaded profile, and the switch only shows for 1st years, so the
+    // person is always there
+    if (!person) return;
+    hint.textContent = "Making your image…";
+    const text = shareCardText(person, { ...state, board });
+    const assets = await loadCardAssets(person.handle, { mock });
+    if (mine !== token) return;
+    drawShareCard(canvas, text, assets);
+    canvas.setAttribute(
+      "aria-label",
+      `${text.handle}: ${text.rank ?? UNRANKED} on the ${text.board}, ${text.points}, ${text.issues}. ${text.stamp}.`,
+    );
+    const made = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (mine !== token || !made) return;
+    blob = made;
+    fileName = cardFileName(person.handle);
+    url = URL.createObjectURL(blob);
+    download.href = url;
+    download.download = fileName;
+    hint.textContent = sharing ? "Ready. Share it or save it." : "Ready. Download it to share.";
+    setReady(true);
+  }
+
+  boards.addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-board]");
+    if (!button || button.dataset.board === board) return;
+    board = button.dataset.board;
+    showBoard();
+    update();
+  });
+
+  send.addEventListener("click", async () => {
+    if (!blob) return;
+    const file = new File([blob], fileName, { type: "image/png" });
+    try {
+      await navigator.share({ files: [file], title: "My MergeFest 2026 rank" });
+    } catch (e) {
+      // Closing the share sheet isn't an error; anything else falls back to the download
+      if (e?.name !== "AbortError") download.click();
+    }
+  });
+
+  dialog.addEventListener("close", () => {
+    token++;
+    setReady(false);
+  });
+
+  return function open(who) {
+    const state = current();
+    const person = state && findPerson(state.contributors, who);
+    handle = person?.handle ?? String(who);
+    board = "all";
+    boards.hidden = boardsFor(person?.year).length < 2;
+    showBoard();
+    dialog.showModal();
+    update();
+  };
+}
