@@ -338,7 +338,7 @@ function render() {
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
-    document.title = "Leaderboard · MergeFest 2026";
+    document.title = phaseTitle(p);
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
     podium.hidden = true;
@@ -349,7 +349,7 @@ function render() {
     return;
   }
   if (!snapshot) {
-    document.title = "Leaderboard · MergeFest 2026";
+    document.title = phaseTitle(p);
     podium.hidden = true;
     pager.hidden = true;
     searchWrap.hidden = true;
@@ -379,7 +379,7 @@ function render() {
     return;
   }
 
-  document.title = "Leaderboard · MergeFest 2026";
+  document.title = phaseTitle(p);
   profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
@@ -553,8 +553,6 @@ setInterval(() => {
   if (phase() === "live" && !source.mock) refresh();
 }, config.refreshMs);
 
-document.title = phaseTitle(lastPhase);
-
 document.addEventListener("click", (e) => {
   if (e.target.closest(".back-link")) {
     e.preventDefault();
@@ -586,6 +584,9 @@ window.addEventListener("hashchange", () => {
   }
   wasProfile = isProfile;
 });
+
+
+document.title = phaseTitle(lastPhase);
 
 drawClock();
 
