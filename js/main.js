@@ -1,5 +1,6 @@
 import { config } from "./config.js";
 import {
+  awaitingFinal,
   cacheKey,
   isStale,
   loadStandings,
@@ -35,6 +36,7 @@ const profileEl = $("profile");
 const source = pickSource(location.hostname, location.search);
 const storageKey = cacheKey(source);
 let snapshot = null;
+let refreshing = false;
 let fromCache = false;
 let error = "";
 let board = "all";
@@ -320,7 +322,10 @@ function renderStatus(p) {
       ? `From your last visit. ${error} Couldn't load fresh standings.`
       : "From your last visit. Refreshing.";
   } else {
-    const label = p === "over" ? "Final standings." : "Live.";
+    let label = "Live.";
+    if (p === "over") {
+      label = awaitingFinal(source, p, snapshot) ? "Provisional standings." : "Final standings.";
+    }
     visibleText = label;
     if (updated) visibleText += ` ${updated}.`;
     if (error) {
@@ -448,9 +453,12 @@ function renderContributors(container, html) {
 }
 
 async function refresh() {
-  if (phase() === "before") return render();
+  if (refreshing) return;
+  const p = phase();
+  if (p === "before") return render();
+  refreshing = true;
   try {
-    const fresh = await loadStandings(source, phase());
+    const fresh = await loadStandings(source, p);
     snapshot = fresh;
     fromCache = false;
     error = "";
@@ -458,6 +466,8 @@ async function refresh() {
   } catch (e) {
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
+  } finally {
+    refreshing = false;
   }
   render();
 }
@@ -561,7 +571,8 @@ setInterval(() => {
 }, 60_000);
 
 setInterval(() => {
-  if (phase() === "live" && !source.mock) refresh();
+  const p = phase();
+  if ((p === "live" && !source.mock) || awaitingFinal(source, p, snapshot)) refresh();
 }, config.refreshMs);
 
 document.addEventListener("click", (e) => {
