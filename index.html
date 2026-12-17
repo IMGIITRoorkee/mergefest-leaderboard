@@ -96,8 +96,26 @@
         </dl>
 
         <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
-          <button role="tab" aria-selected="true" data-board="all">Overall</button>
-          <button role="tab" aria-selected="false" data-board="first">1st year</button>
+          <button
+            role="tab"
+            id="tab-all"
+            aria-selected="true"
+            aria-controls="tableWrap"
+            tabindex="0"
+            data-board="all"
+          >
+            Overall
+          </button>
+          <button
+            role="tab"
+            id="tab-first"
+            aria-selected="false"
+            aria-controls="tableWrap"
+            tabindex="-1"
+            data-board="first"
+          >
+            1st year
+          </button>
         </div>
         <ol class="podium" id="podium" aria-label="Top contributors" hidden></ol>
         <div class="search-wrap" id="searchWrap" hidden>
@@ -127,7 +145,7 @@
           </p>
         </div>
 
-        <div class="table-wrap" id="tableWrap" hidden>
+        <div class="table-wrap" id="tableWrap" role="tabpanel" aria-labelledby="tab-all" hidden>
           <table class="board">
             <thead>
               <tr>
@@ -153,6 +171,23 @@
         </p>
       </div>
     </main>
+
+    <dialog class="share" id="shareDialog" aria-labelledby="shareTitle">
+      <form method="dialog">
+        <button class="share-close" aria-label="Close">×</button>
+      </form>
+      <h2 id="shareTitle">Share your rank</h2>
+      <div class="tabs share-boards" id="shareBoards" role="group" aria-label="Board" hidden>
+        <button type="button" data-board="all" aria-pressed="true">Overall</button>
+        <button type="button" data-board="first" aria-pressed="false">1st year</button>
+      </div>
+      <p class="share-hint" id="shareHint" role="status"></p>
+      <canvas class="share-preview" id="shareCanvas" role="img" hidden></canvas>
+      <div class="share-actions">
+        <button type="button" id="shareSend" hidden>Share</button>
+        <a id="shareDownload" hidden>Download</a>
+      </div>
+    </dialog>
 
     <footer class="band foot">
       <div class="wrap foot-in">

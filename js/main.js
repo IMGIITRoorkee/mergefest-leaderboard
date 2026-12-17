@@ -1,8 +1,16 @@
 import { config } from "./config.js";
-import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
+import {
+  cacheKey,
+  isStale,
+  loadStandings,
+  phaseAt,
+  pickSource,
+  readCachedStandings,
+  writeCachedStandings,
+} from "./data.js";
 import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
-
+import { setupShare } from "./share.js";
 import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
 
@@ -27,10 +35,21 @@ const countdownText = $("countdownText");
 const profileEl = $("profile");
 
 const source = pickSource(location.hostname, location.search);
+const storageKey = cacheKey(source);
 let snapshot = null;
+let fromCache = false;
 let error = "";
 let board = "all";
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
+const openShare = setupShare({
+  mock: source.mock,
+  current: () =>
+    snapshot && {
+      contributors: snapshot.contributors,
+      final: phase() === "over",
+      generatedAt: snapshot.generatedAt,
+    },
+});
 let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
 let boardScrollY = 0;
@@ -220,6 +239,7 @@ function renderProfile(handle) {
           <h2 class="profile-handle">${escapedHandle}</h2>
           <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
         </div>
+        ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
       </div>
       <dl class="profile-stats" aria-label="Contributor stats">
         ${rankItems.join("")}
@@ -307,20 +327,28 @@ function announceStatus(text) {
 }
 
 function renderStatus(p) {
-  const label = p === "over" ? "Final standings." : "Live.";
   const updated = snapshot?.generatedAt ? formatUpdated(snapshot.generatedAt) : "";
+  let visibleText;
+  let announcement;
 
-  let visibleText = label;
-
-  if (updated) visibleText += ` ${updated}.`;
-
-  if (error) {
-    visibleText += " Showing the last copy we loaded.";
+  if (fromCache) {
+    visibleText = "From your last visit.";
+    if (updated) visibleText += ` ${updated}.`;
+    visibleText += error ? " Couldn't load fresh standings." : " Refreshing…";
+    announcement = error
+      ? `From your last visit. ${error} Couldn't load fresh standings.`
+      : "From your last visit. Refreshing.";
+  } else {
+    const label = p === "over" ? "Final standings." : "Live.";
+    visibleText = label;
+    if (updated) visibleText += ` ${updated}.`;
+    if (error) {
+      visibleText += " Showing the last copy we loaded.";
+    }
+    announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
   }
 
   status.textContent = visibleText;
-
-  const announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
 
   if (!hasRenderedStatus) {
     hasRenderedStatus = true;
@@ -441,8 +469,11 @@ function renderContributors(container, html) {
 async function refresh() {
   if (phase() === "before") return render();
   try {
-    snapshot = await loadStandings(source, phase());
+    const fresh = await loadStandings(source, phase());
+    snapshot = fresh;
+    fromCache = false;
     error = "";
+    writeCachedStandings(storageKey, fresh);
   } catch (e) {
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
@@ -450,16 +481,41 @@ async function refresh() {
   render();
 }
 
-tabs.querySelectorAll("button").forEach((button) => {
-  button.addEventListener("click", () => {
-    board = button.dataset.board;
-    page = 1;
-    syncPageUrl(1);
-    tabs
-      .querySelectorAll("button")
-      .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
-    render();
+const tabButtons = [...tabs.querySelectorAll("button")];
+
+function selectTab(button) {
+  board = button.dataset.board;
+  page = 1;
+  syncPageUrl(1);
+  tabButtons.forEach((b) => {
+    const selected = b === button;
+    b.setAttribute("aria-selected", String(selected));
+    b.tabIndex = selected ? 0 : -1;
   });
+  tableWrap.setAttribute("aria-labelledby", button.id);
+  render();
+}
+
+tabButtons.forEach((button) => {
+  button.addEventListener("click", () => selectTab(button));
+});
+
+tabs.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const i = tabButtons.indexOf(document.activeElement);
+  if (i === -1) return;
+  const last = tabButtons.length - 1;
+  const moves = {
+    ArrowRight: i === last ? 0 : i + 1,
+    ArrowLeft: i === 0 ? last : i - 1,
+    Home: 0,
+    End: last,
+  };
+  if (!Object.hasOwn(moves, e.key)) return;
+  e.preventDefault();
+  const next = tabButtons[moves[e.key]];
+  next.focus();
+  selectTab(next);
 });
 
 pager.addEventListener("click", (e) => {
@@ -545,6 +601,11 @@ document.addEventListener("click", (e) => {
   }
 });
 
+profileEl.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-share]");
+  if (button) openShare(button.dataset.share);
+});
+
 window.addEventListener("hashchange", () => {
   const isProfile = parseProfileRoute(location.hash) !== null;
   if (!wasProfile && isProfile) {
@@ -559,6 +620,15 @@ window.addEventListener("hashchange", () => {
   }
   wasProfile = isProfile;
 });
+
+if (phase() !== "before") {
+  const cached = readCachedStandings(storageKey);
+  if (cached) {
+    snapshot = cached;
+    fromCache = true;
+    render();
+  }
+}
 
 drawClock();
 drawEndCountdown();
