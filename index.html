@@ -94,13 +94,26 @@
           </div>
         </dl>
 
-        <div class="board-bar">
-          <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
-            <button role="tab" aria-selected="true" data-board="all">Overall</button>
-            <button role="tab" aria-selected="false" data-board="first">1st year</button>
-          </div>
-          <button type="button" class="share-open" id="shareOpen" aria-haspopup="dialog">
-            Share your rank
+        <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
+          <button
+            role="tab"
+            id="tab-all"
+            aria-selected="true"
+            aria-controls="tableWrap"
+            tabindex="0"
+            data-board="all"
+          >
+            Overall
+          </button>
+          <button
+            role="tab"
+            id="tab-first"
+            aria-selected="false"
+            aria-controls="tableWrap"
+            tabindex="-1"
+            data-board="first"
+          >
+            1st year
           </button>
         </div>
         <ol class="podium" id="podium" aria-label="Top contributors" hidden></ol>
@@ -131,7 +144,7 @@
           </p>
         </div>
 
-        <div class="table-wrap" id="tableWrap" hidden>
+        <div class="table-wrap" id="tableWrap" role="tabpanel" aria-labelledby="tab-all" hidden>
           <table class="board">
             <thead>
               <tr>
