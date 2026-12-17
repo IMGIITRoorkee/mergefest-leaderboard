@@ -1,7 +1,8 @@
 import { config } from "./config.js";
 import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
+import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
-import { formatUpdated } from "./time.js";
+import { formatDateTime, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
 
 const $ = (id) => document.getElementById(id);
@@ -21,6 +22,7 @@ const message = $("message");
 const note = $("note");
 const pager = $("pager");
 const countdownText = $("countdownText");
+const profileEl = $("profile");
 
 const source = pickSource(location.hostname, location.search);
 let snapshot = null;
@@ -29,6 +31,9 @@ let board = "all";
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
+let boardScrollY = 0;
+let wasProfile = parseProfileRoute(location.hash) !== null;
+let enteredFromBoard = false;
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -97,9 +102,11 @@ function contributor(c) {
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
 
   // Preserve mock-user initials and real GitHub avatars.
+  const profileRoute = `#/u/${encodeURIComponent(c.handle)}`;
+  // mock handles aren't real accounts, so no avatars for them
   return source.mock
-    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><span>${handle}</span>`
-    : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${profileRoute}">${handle}</a>`
+    : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
 }
 
 function place(c) {
@@ -146,6 +153,106 @@ function row(c) {
     <td class="num">${c.solved.hard}</td>
     <td class="num points">${c.points}</td>
   </tr>`;
+}
+
+function attachAvatarFallback(container, handleText, extraClass = "") {
+  container.querySelectorAll("img").forEach((img) => {
+    img.addEventListener(
+      "error",
+      () => {
+        const fallback = document.createElement("span");
+        fallback.className = extraClass ? `avatar ${extraClass}` : "avatar";
+        fallback.setAttribute("aria-hidden", "true");
+        fallback.textContent = initial(handleText || img.nextElementSibling?.textContent || "");
+        img.replaceWith(fallback);
+      },
+      { once: true },
+    );
+  });
+}
+
+function prRow(pr) {
+  const tier = escape(pr.tier);
+  const dateText = pr.at ? escape(formatDateTime(pr.at)) : "–";
+  const issueText = pr.issue !== null ? `#${pr.issue}` : "–";
+  const prText = pr.pr !== null ? `#${pr.pr}` : "PR";
+  return `<tr>
+    <td class="repo">${escape(pr.repo)}</td>
+    <td class="num pr-issue">${issueText}</td>
+    <td class="pr-tier"><span class="tier tier-${tier}">${tier}</span></td>
+    <td class="num points">+${pr.points}</td>
+    <td class="pr-date">${dateText}</td>
+    <td class="num pr-link-cell"><a class="pr-link" href="${escape(pr.url)}" target="_blank" rel="noopener noreferrer">${prText} ↗</a></td>
+  </tr>`;
+}
+
+function renderProfile(handle) {
+  const person = findContributorProfile(snapshot, handle);
+  const backLink = `<a class="back-link" href="#">← Back to leaderboard</a>`;
+
+  if (!person) {
+    document.title = "Not found · MergeFest 2026";
+    const label = handle ? `Contributor "${escape(handle)}" not found.` : "Contributor not found.";
+    profileEl.innerHTML = `${backLink}<p class="message">${label}</p>`;
+    return;
+  }
+
+  document.title = `${person.handle} · MergeFest 2026`;
+  const escapedHandle = escape(person.handle);
+  const githubUrl = `https://github.com/${encodeURIComponent(person.handle)}`;
+  const avatar = source.mock
+    ? `<span class="avatar avatar-lg" aria-hidden="true">${escape(initial(person.handle))}</span>`
+    : `<img class="avatar-lg-img" src="${githubUrl}.png?size=96" alt="" width="56" height="56">`;
+
+  const rankItems = [
+    `<div class="stat-item"><dt>Overall rank</dt><dd>${person.overallRank ? `#${person.overallRank}` : "–"}</dd></div>`,
+  ];
+  if (person.year === 1) {
+    rankItems.push(
+      `<div class="stat-item"><dt>1st-year rank</dt><dd>${person.firstYearRank ? `#${person.firstYearRank}` : "–"}</dd></div>`,
+    );
+  }
+
+  const prsHtml = person.prs.length
+    ? `<div class="table-wrap">
+        <table class="board pr-table">
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th class="num">Issue</th>
+              <th>Difficulty</th>
+              <th class="num">Points</th>
+              <th>Date</th>
+              <th class="num">PR</th>
+            </tr>
+          </thead>
+          <tbody>${person.prs.map(prRow).join("")}</tbody>
+        </table>
+      </div>`
+    : `<p class="message">No merged pull requests yet.</p>`;
+
+  profileEl.innerHTML = `
+    ${backLink}
+    <div class="profile-card">
+      <div class="profile-identity">
+        ${avatar}
+        <div>
+          <h2 class="profile-handle">${escapedHandle}</h2>
+          <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
+        </div>
+      </div>
+      <dl class="profile-stats" aria-label="Contributor stats">
+        ${rankItems.join("")}
+        <div class="stat-item"><dt>Total points</dt><dd class="stat-points">${person.points.toLocaleString("en-IN")}</dd></div>
+        <div class="stat-item"><dt>Easy</dt><dd>${person.solved.easy}</dd></div>
+        <div class="stat-item"><dt>Medium</dt><dd>${person.solved.medium}</dd></div>
+        <div class="stat-item"><dt>Hard</dt><dd>${person.solved.hard}</dd></div>
+      </dl>
+    </div>
+    <h3 class="section-title">Merged pull requests (${person.prs.length})</h3>
+    ${prsHtml}
+  `;
+  attachAvatarFallback(profileEl, person.handle, "avatar-lg");
 }
 
 function syncPageUrl(nextPage) {
@@ -249,24 +356,33 @@ function renderStatus(p) {
 
 function render() {
   const p = phase();
+  const profileHandle = parseProfileRoute(location.hash);
+  const isProfile = profileHandle !== null;
+
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || !snapshot;
-  tabs.hidden = p === "before";
-  searchWrap.hidden = p === "before";
+  totals.hidden = p === "before" || !snapshot || isProfile;
+  tabs.hidden = p === "before" || isProfile;
+  searchWrap.hidden = p === "before" || isProfile;
 
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
+    document.title = "Leaderboard · MergeFest 2026";
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
+    podium.hidden = true;
     tableWrap.hidden = true;
     pager.hidden = true;
     message.hidden = true;
+    profileEl.hidden = true;
     return;
   }
   if (!snapshot) {
+    document.title = "Leaderboard · MergeFest 2026";
+    podium.hidden = true;
     pager.hidden = true;
     searchWrap.hidden = true;
+    profileEl.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     if (error) announceStatus(error);
     staleWarning.hidden = true;
@@ -282,6 +398,18 @@ function render() {
     note.innerHTML = `Easy ${escape(easy.points)}, medium ${escape(medium.points)}, hard ${escape(hard.points)} points · ties go to whoever got there first · <a href="${escape(rulesUrl)}">Full rules</a>`;
   }
 
+  if (isProfile) {
+    podium.hidden = true;
+    tableWrap.hidden = true;
+    pager.hidden = true;
+    message.hidden = true;
+    profileEl.hidden = false;
+    renderProfile(profileHandle);
+    return;
+  }
+
+  document.title = "Leaderboard · MergeFest 2026";
+  profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
   totals.querySelectorAll("[data-total]").forEach((el) => {
@@ -327,19 +455,7 @@ function render() {
 
 function renderContributors(container, html) {
   container.innerHTML = html;
-  container.querySelectorAll("img").forEach((img) => {
-    img.addEventListener(
-      "error",
-      () => {
-        const fallback = document.createElement("span");
-        fallback.className = "avatar";
-        fallback.setAttribute("aria-hidden", "true");
-        fallback.textContent = initial(img.nextElementSibling.textContent);
-        img.replaceWith(fallback);
-      },
-      { once: true },
-    );
-  });
+  attachAvatarFallback(container);
 }
 
 async function refresh() {
@@ -354,16 +470,41 @@ async function refresh() {
   render();
 }
 
-tabs.querySelectorAll("button").forEach((button) => {
-  button.addEventListener("click", () => {
-    board = button.dataset.board;
-    page = 1;
-    syncPageUrl(1);
-    tabs
-      .querySelectorAll("button")
-      .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
-    render();
+const tabButtons = [...tabs.querySelectorAll("button")];
+
+function selectTab(button) {
+  board = button.dataset.board;
+  page = 1;
+  syncPageUrl(1);
+  tabButtons.forEach((b) => {
+    const selected = b === button;
+    b.setAttribute("aria-selected", String(selected));
+    b.tabIndex = selected ? 0 : -1;
   });
+  tableWrap.setAttribute("aria-labelledby", button.id);
+  render();
+}
+
+tabButtons.forEach((button) => {
+  button.addEventListener("click", () => selectTab(button));
+});
+
+tabs.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const i = tabButtons.indexOf(document.activeElement);
+  if (i === -1) return;
+  const last = tabButtons.length - 1;
+  const moves = {
+    ArrowRight: i === last ? 0 : i + 1,
+    ArrowLeft: i === 0 ? last : i - 1,
+    Home: 0,
+    End: last,
+  };
+  if (!Object.hasOwn(moves, e.key)) return;
+  e.preventDefault();
+  const next = tabButtons[moves[e.key]];
+  next.focus();
+  selectTab(next);
 });
 
 pager.addEventListener("click", (e) => {
@@ -430,6 +571,38 @@ setInterval(() => {
 setInterval(() => {
   if (phase() === "live" && !source.mock) refresh();
 }, config.refreshMs);
+
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".back-link")) {
+    e.preventDefault();
+    if (enteredFromBoard) {
+      history.back();
+    } else {
+      location.hash = "";
+    }
+    return;
+  }
+  const link = e.target.closest('a[href^="#/u/"]');
+  if (link && !wasProfile) {
+    boardScrollY = window.scrollY;
+    enteredFromBoard = true;
+  }
+});
+
+window.addEventListener("hashchange", () => {
+  const isProfile = parseProfileRoute(location.hash) !== null;
+  if (!wasProfile && isProfile) {
+    enteredFromBoard = true;
+  }
+  render();
+  if (wasProfile && !isProfile) {
+    enteredFromBoard = false;
+    window.scrollTo({ top: boardScrollY });
+  } else {
+    window.scrollTo({ top: 0 });
+  }
+  wasProfile = isProfile;
+});
 
 drawClock();
 
