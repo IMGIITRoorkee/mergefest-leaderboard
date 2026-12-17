@@ -119,6 +119,19 @@ function row(c) {
     <td class="num points">${c.points}</td>
   </tr>`;
 }
+function showSkeletonRows() {
+  rowsEl.innerHTML = Array.from({ length: 8 }, () => `
+    <tr class="skeleton-row" aria-hidden="true">
+      <td><span class="skeleton rank"></span></td>
+      <td><span class="skeleton name"></span></td>
+      <td><span class="skeleton number"></span></td>
+      <td><span class="skeleton number"></span></td>
+      <td><span class="skeleton number"></span></td>
+      <td><span class="skeleton number"></span></td>
+      <td><span class="skeleton number"></span></td>
+    </tr>
+  `).join("");
+}
 
 function syncPageUrl(nextPage) {
   const url = new URL(location.href);
@@ -222,7 +235,7 @@ function renderStatus(p) {
 function render() {
   const p = phase();
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || !snapshot;
+  if (totals) totals.hidden = p === "before" || !snapshot;
   tabs.hidden = p === "before";
   searchWrap.hidden = p === "before";
 
@@ -242,7 +255,13 @@ function render() {
     status.textContent = error || "Loading the latest standings…";
     if (error) announceStatus(error);
     staleWarning.hidden = true;
-    showMessage(error ? "Couldn't load the standings." : "Loading…");
+    if (error) {
+      showMessage("Couldn't load the standings.");
+    } else {
+      message.hidden = true;
+      tableWrap.hidden = false;
+      showSkeletonRows();
+    }
     return;
   }
 
@@ -316,6 +335,7 @@ function renderContributors(container, html) {
 
 async function refresh() {
   if (phase() === "before") return render();
+  if (!snapshot) render();
   try {
     snapshot = await loadStandings(source, phase());
     error = "";
