@@ -14,6 +14,7 @@ import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from
 import { setupShare } from "./share.js";
 import { formatDateTime, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
+import { phaseTitle } from "./title.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -128,6 +129,12 @@ function contributor(c) {
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
 }
 
+const podiumRanks = {
+  1: { className: "first", medal: "🥇" },
+  2: { className: "second", medal: "🥈" },
+  3: { className: "third", medal: "🥉" },
+};
+
 function place(c) {
   return `<li>
     <div class="who">${contributor(c)}</div>
@@ -137,8 +144,16 @@ function place(c) {
 }
 
 function row(c) {
-  return `<tr class="${c.rank === 1 ? "top" : ""}">
-    <td class="num rank">${c.rank ?? "–"}</td>
+  const achievement = podiumRanks[c.rank];
+  const rankDisplay = `
+  <span class="rank-badge">
+    <span class="rank-number">${c.rank ?? "–"}</span>
+    <span class="rank-medal" aria-hidden="true">${achievement ? achievement.medal : ""}</span>
+  </span>
+`;
+
+  return `<tr class="${achievement ? achievement.className : ""}">
+    <td class="num rank">${rankDisplay}</td>
     <td><div class="who">${contributor(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
     <td class="num">${c.solved.easy}</td>
@@ -372,7 +387,7 @@ function render() {
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
-    document.title = "Leaderboard · MergeFest 2026";
+    document.title = phaseTitle(p);
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
     podium.hidden = true;
@@ -383,7 +398,7 @@ function render() {
     return;
   }
   if (!snapshot) {
-    document.title = "Leaderboard · MergeFest 2026";
+    document.title = phaseTitle(p);
     podium.hidden = true;
     pager.hidden = true;
     searchWrap.hidden = true;
@@ -413,7 +428,7 @@ function render() {
     return;
   }
 
-  document.title = "Leaderboard · MergeFest 2026";
+  document.title = phaseTitle(p);
   profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
