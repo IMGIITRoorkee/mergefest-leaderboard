@@ -13,6 +13,7 @@ import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from
 import { setupShare } from "./share.js";
 import { formatDateTime, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
+import { phaseTitle } from "./title.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -381,7 +382,7 @@ function render() {
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
-    document.title = "Leaderboard · MergeFest 2026";
+    document.title = phaseTitle(p);
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
     podium.hidden = true;
@@ -392,7 +393,7 @@ function render() {
     return;
   }
   if (!snapshot) {
-    document.title = "Leaderboard · MergeFest 2026";
+    document.title = phaseTitle(p);
     podium.hidden = true;
     pager.hidden = true;
     searchWrap.hidden = true;
@@ -422,7 +423,7 @@ function render() {
     return;
   }
 
-  document.title = "Leaderboard · MergeFest 2026";
+  document.title = phaseTitle(p);
   profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
