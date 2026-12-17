@@ -96,8 +96,26 @@
         </dl>
 
         <div class="tabs" id="tabs" role="tablist" aria-label="Board" hidden>
-          <button role="tab" aria-selected="true" data-board="all">Overall</button>
-          <button role="tab" aria-selected="false" data-board="first">1st year</button>
+          <button
+            role="tab"
+            id="tab-all"
+            aria-selected="true"
+            aria-controls="tableWrap"
+            tabindex="0"
+            data-board="all"
+          >
+            Overall
+          </button>
+          <button
+            role="tab"
+            id="tab-first"
+            aria-selected="false"
+            aria-controls="tableWrap"
+            tabindex="-1"
+            data-board="first"
+          >
+            1st year
+          </button>
         </div>
         <ol class="podium" id="podium" aria-label="Top contributors" hidden></ol>
         <div class="search-wrap" id="searchWrap" hidden>
@@ -127,7 +145,7 @@
           </p>
         </div>
 
-        <div class="table-wrap" id="tableWrap" tabindex="-1" hidden>
+        <div class="table-wrap" id="tableWrap" role="tabpanel" aria-labelledby="tab-all" tabindex="-1" hidden>
           <table class="board">
             <thead>
               <tr>
@@ -145,6 +163,7 @@
         </div>
         <nav class="pager" id="pager" aria-label="Leaderboard pages" hidden></nav>
         <p class="message" id="message" hidden></p>
+        <section class="profile" id="profile" hidden></section>
 
         <p class="note" id="note">
           Ties go to whoever got there first ·
