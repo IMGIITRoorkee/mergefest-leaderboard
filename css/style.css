@@ -407,7 +407,7 @@ p {
 }
 
 /* =====================================
-   METALLIC HORIZONTAL STRIPES
+   TOP THREE LEADERBOARD HIGHLIGHTS
    ===================================== */
 
 /* Gold — First place */
@@ -445,20 +445,22 @@ p {
 
 /* Medal and position label */
 .rank-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
+  position: relative;
   width: 100%;
-  margin: 0 auto;
+  text-align: center;
 }
 
 .rank-medal {
+  position: absolute;
+  left: calc(50% + 12px);
+  top: calc(50% + 1px);
+  transform: translateY(-50%);
   display: inline-block;
   width: 1em;
   text-align: center;
   line-height: 1;
-  font-size: 18px;
-  transform: translateX(-3px);
+  font-size: 22px;
 }
 
 .who {
@@ -665,7 +667,8 @@ p {
     display: none;
   }
   .board .rank {
-    width: 2.2em;
+    width: 4.2em;
+    min-width: 4.2em;
   }
 
   .search-input {
@@ -782,7 +785,9 @@ p {
     font-size: inherit;
   }
 
-  .board tr.top td {
+  .board tr.first td,
+  .board tr.second td,
+  .board tr.third td {
     background: transparent;
   }
 

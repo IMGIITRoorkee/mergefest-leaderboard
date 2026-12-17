@@ -100,7 +100,6 @@ function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
 
-  // Preserve mock-user initials and real GitHub avatars.
   const profileRoute = `#/u/${encodeURIComponent(c.handle)}`;
   // mock handles aren't real accounts, so no avatars for them
   return source.mock
@@ -108,37 +107,27 @@ function contributor(c) {
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
 }
 
-function place(c) {
-  const podiumRanks = {
-    1: { className: "first", medal: "🥇" },
-    2: { className: "second", medal: "🥈" },
-    3: { className: "third", medal: "🥉" },
-  };
+const podiumRanks = {
+  1: { className: "first", medal: "🥇" },
+  2: { className: "second", medal: "🥈" },
+  3: { className: "third", medal: "🥉" },
+};
 
+function place(c) {
   const achievement = podiumRanks[c.rank];
-  const rankDisplay = achievement
-    ? `<span class="rank-badge">
-        <span class="rank-medal" aria-hidden="true">${achievement.medal}</span>
-      </span>`
-    : c.rank;
 
   return `<li class="${achievement ? achievement.className : ""}">
     <div class="who">${contributor(c)}</div>
     <span>${c.points} pts</span>
-    <strong>${rankDisplay}</strong>
+    <strong>${c.rank}</strong>
   </li>`;
 }
 
 function row(c) {
-  const podiumRanks = {
-    1: { className: "first", medal: "🥇" },
-    2: { className: "second", medal: "🥈" },
-    3: { className: "third", medal: "🥉" },
-  };
-
   const achievement = podiumRanks[c.rank];
   const rankDisplay = achievement
     ? `<span class="rank-badge">
+        <span>${c.rank}</span>
         <span class="rank-medal" aria-hidden="true">${achievement.medal}</span>
       </span>`
     : (c.rank ?? "–");
