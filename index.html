@@ -46,6 +46,7 @@
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
+    <a class="skip-link" href="#tableWrap" id="skipToStandings"> Skip to standings </a>
     <div class="sky" aria-hidden="true"></div>
 
     <p class="preview-banner" id="previewBanner" hidden>
@@ -65,8 +66,9 @@
 
     <main class="band">
       <div class="wrap">
-        <h1 class="title">Leaderboard</h1>
+        <h1 class="title" id="leaderboardHeading" tabindex="-1">Leaderboard</h1>
         <p class="status" id="status">Goes live when the sprint starts on 15 December.</p>
+        <p id="endCountdown" class="status" hidden></p>
         <p class="sr-only" id="statusAnnouncement" role="status" aria-atomic="true"></p>
         <p class="stale-warning" id="staleWarning" hidden>These standings may be out of date.</p>
 
@@ -147,7 +149,14 @@
           </p>
         </div>
 
-        <div class="table-wrap" id="tableWrap" role="tabpanel" aria-labelledby="tab-all" hidden>
+        <div
+          class="table-wrap"
+          id="tableWrap"
+          role="tabpanel"
+          aria-labelledby="tab-all"
+          tabindex="-1"
+          hidden
+        >
           <table class="board">
             <thead>
               <tr>
