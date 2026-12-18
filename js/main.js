@@ -1,9 +1,19 @@
 import { config } from "./config.js";
-import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
+import {
+  cacheKey,
+  isStale,
+  loadStandings,
+  phaseAt,
+  pickSource,
+  readCachedStandings,
+  writeCachedStandings,
+} from "./data.js";
 import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
+import { setupShare } from "./share.js";
 import { formatDateTime, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
+import { phaseTitle } from "./title.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -26,11 +36,22 @@ const countdownText = $("countdownText");
 const profileEl = $("profile");
 
 const source = pickSource(location.hostname, location.search);
+const storageKey = cacheKey(source);
 let snapshot = null;
+let fromCache = false;
 let error = "";
 let isLoading = false;
 let board = "all";
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
+const openShare = setupShare({
+  mock: source.mock,
+  current: () =>
+    snapshot && {
+      contributors: snapshot.contributors,
+      final: phase() === "over",
+      generatedAt: snapshot.generatedAt,
+    },
+});
 let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
 let boardScrollY = 0;
@@ -108,6 +129,12 @@ function contributor(c) {
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
 }
 
+const podiumRanks = {
+  1: { className: "first", medal: "🥇" },
+  2: { className: "second", medal: "🥈" },
+  3: { className: "third", medal: "🥉" },
+};
+
 function place(c) {
   return `<li>
     <div class="who">${contributor(c)}</div>
@@ -117,8 +144,16 @@ function place(c) {
 }
 
 function row(c) {
-  return `<tr class="${c.rank === 1 ? "top" : ""}">
-    <td class="num rank">${c.rank ?? "–"}</td>
+  const achievement = podiumRanks[c.rank];
+  const rankDisplay = `
+  <span class="rank-badge">
+    <span class="rank-number">${c.rank ?? "–"}</span>
+    <span class="rank-medal" aria-hidden="true">${achievement ? achievement.medal : ""}</span>
+  </span>
+`;
+
+  return `<tr class="${achievement ? achievement.className : ""}">
+    <td class="num rank">${rankDisplay}</td>
     <td><div class="who">${contributor(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
     <td class="num">${c.solved.easy}</td>
@@ -213,6 +248,7 @@ function renderProfile(handle) {
           <h2 class="profile-handle">${escapedHandle}</h2>
           <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
         </div>
+        ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
       </div>
       <dl class="profile-stats" aria-label="Contributor stats">
         ${rankItems.join("")}
@@ -300,20 +336,28 @@ function announceStatus(text) {
 }
 
 function renderStatus(p) {
-  const label = p === "over" ? "Final standings." : "Live.";
   const updated = snapshot?.generatedAt ? formatUpdated(snapshot.generatedAt) : "";
+  let visibleText;
+  let announcement;
 
-  let visibleText = label;
-
-  if (updated) visibleText += ` ${updated}.`;
-
-  if (error) {
-    visibleText += " Showing the last copy we loaded.";
+  if (fromCache) {
+    visibleText = "From your last visit.";
+    if (updated) visibleText += ` ${updated}.`;
+    visibleText += error ? " Couldn't load fresh standings." : " Refreshing…";
+    announcement = error
+      ? `From your last visit. ${error} Couldn't load fresh standings.`
+      : "From your last visit. Refreshing.";
+  } else {
+    const label = p === "over" ? "Final standings." : "Live.";
+    visibleText = label;
+    if (updated) visibleText += ` ${updated}.`;
+    if (error) {
+      visibleText += " Showing the last copy we loaded.";
+    }
+    announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
   }
 
   status.textContent = visibleText;
-
-  const announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
 
   if (!hasRenderedStatus) {
     hasRenderedStatus = true;
@@ -340,7 +384,7 @@ function render() {
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
-    document.title = "Leaderboard · MergeFest 2026";
+    document.title = phaseTitle(p);
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
     podium.hidden = true;
@@ -353,7 +397,7 @@ function render() {
   }
 
   if (!snapshot) {
-    document.title = "Leaderboard · MergeFest 2026";
+    document.title = phaseTitle(p);
     podium.hidden = true;
     pager.hidden = true;
     searchWrap.hidden = true;
@@ -399,7 +443,7 @@ function render() {
     return;
   }
 
-  document.title = "Leaderboard · MergeFest 2026";
+  document.title = phaseTitle(p);
   profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
@@ -461,9 +505,11 @@ async function refresh() {
   const minimumLoadingTime = new Promise((resolve) => setTimeout(resolve, 600));
 
   try {
-    const [data] = await Promise.all([loadStandings(source, phase()), minimumLoadingTime]);
-    snapshot = data;
+    const [fresh] = await Promise.all([loadStandings(source, phase()), minimumLoadingTime]);
+    snapshot = fresh;
+    fromCache = false;
     error = "";
+    writeCachedStandings(storageKey, fresh);
   } catch (e) {
     await minimumLoadingTime;
     error =
@@ -597,6 +643,11 @@ document.addEventListener("click", (e) => {
   }
 });
 
+profileEl.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-share]");
+  if (button) openShare(button.dataset.share);
+});
+
 window.addEventListener("hashchange", () => {
   const isProfile = parseProfileRoute(location.hash) !== null;
   if (!wasProfile && isProfile) {
@@ -611,6 +662,15 @@ window.addEventListener("hashchange", () => {
   }
   wasProfile = isProfile;
 });
+
+if (phase() !== "before") {
+  const cached = readCachedStandings(storageKey);
+  if (cached) {
+    snapshot = cached;
+    fromCache = true;
+    render();
+  }
+}
 
 drawClock();
 
