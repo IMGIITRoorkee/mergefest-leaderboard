@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findContributorProfile, mergedPrsForHandle, parseProfileRoute } from "../js/profile.js";
+import {
+  findContributorProfile,
+  mergedPrsForHandle,
+  parseProfileRoute,
+  profileRoute,
+} from "../js/profile.js";
 
 const snapshot = {
   contributors: [
@@ -145,4 +150,11 @@ test("mergedPrsForHandle filters out adjustments, ignores case, sorts newest fir
   );
 
   assert.deepEqual(mergedPrsForHandle(undefined, "fresher_late"), []);
+});
+
+test("profileRoute builds the link that parseProfileRoute reads back, for any handle", () => {
+  assert.equal(profileRoute("TopG077"), "#/u/TopG077");
+  for (const handle of ["TopG077", "a-b", "name with space", "é#?/"]) {
+    assert.equal(parseProfileRoute(profileRoute(handle)), handle);
+  }
 });
