@@ -11,7 +11,7 @@ import {
 import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { setupShare } from "./share.js";
-import { formatDateTime, formatUpdated } from "./time.js";
+import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
 import { phaseTitle } from "./title.js";
 
@@ -21,6 +21,7 @@ const statusAnnouncement = $("statusAnnouncement");
 const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
+const endCountdown = $("endCountdown");
 const totals = $("totals");
 const tabs = $("tabs");
 const podium = $("podium");
@@ -93,6 +94,13 @@ function drawClock() {
   clock.innerHTML = parts
     .map(([n, unit]) => `<div><b>${String(n).padStart(2, "0")}</b><span>${unit}</span></div>`)
     .join("");
+}
+function drawEndCountdown() {
+  const end = new Date(config.end).getTime();
+  const now = Date.now();
+  const text = formatEndCountdown(end, now);
+  endCountdown.textContent = text;
+  endCountdown.hidden = phase() !== "live" || text === "";
 }
 
 function updateCountdownLabel() {
@@ -583,6 +591,7 @@ document.addEventListener("keydown", (e) => {
 let lastPhase = phase();
 setInterval(() => {
   if (phase() === "before") drawClock();
+  drawEndCountdown();
   if (phase() !== lastPhase) {
     lastPhase = phase();
     refresh();
@@ -648,6 +657,7 @@ if (phase() !== "before") {
 }
 
 drawClock();
+drawEndCountdown();
 
 if (phase() === "before") {
   updateCountdownLabel();
