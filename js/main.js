@@ -29,6 +29,7 @@ const searchInput = $("search");
 const tableWrap = $("tableWrap");
 const rowsEl = $("rows");
 const message = $("message");
+const retryButton = $("retryButton");
 const note = $("note");
 const pager = $("pager");
 const countdownText = $("countdownText");
@@ -39,6 +40,7 @@ const storageKey = cacheKey(source);
 let snapshot = null;
 let fromCache = false;
 let error = "";
+let isLoading = false;
 let board = "all";
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 const openShare = setupShare({
@@ -389,9 +391,11 @@ function render() {
     tableWrap.hidden = true;
     pager.hidden = true;
     message.hidden = true;
+    retryButton.hidden = true;
     profileEl.hidden = true;
     return;
   }
+
   if (!snapshot) {
     document.title = phaseTitle(p);
     podium.hidden = true;
@@ -399,14 +403,30 @@ function render() {
     searchWrap.hidden = true;
     profileEl.hidden = true;
     status.textContent = error || "Loading the latest standings…";
+
     if (error) announceStatus(error);
+
     staleWarning.hidden = true;
     showMessage(error ? "Couldn't load the standings." : "Loading…");
+
+    retryButton.hidden = !error;
+    retryButton.disabled = isLoading;
+    retryButton.textContent = isLoading ? "Trying again…" : "Try again";
+
     return;
   }
 
   renderStatus(p);
   staleWarning.hidden = !isStale(snapshot.generatedAt, p);
+
+  retryButton.hidden = !error;
+  retryButton.disabled = isLoading;
+  retryButton.textContent = isLoading ? "Trying again…" : "Try again";
+
+  if (error) {
+    message.textContent = "Couldn't refresh the standings. Showing the last loaded copy.";
+    message.hidden = false;
+  }
 
   if (snapshot.tiers?.easy && snapshot.tiers?.medium && snapshot.tiers?.hard) {
     const { easy, medium, hard } = snapshot.tiers;
@@ -446,6 +466,7 @@ function render() {
   const query = searchInput.value.trim();
   searchWrap.hidden = !rows.length;
   const filtered = filterByHandle(rows, query);
+
   if (rows.length && !filtered.length) {
     pager.hidden = true;
     showMessage(
@@ -457,12 +478,14 @@ function render() {
   }
 
   const sliced = paginateBoard(filtered, page, PAGE_SIZE);
+
   if (sliced.page !== page) {
     page = sliced.page;
     syncPageUrl(page);
   }
 
-  message.hidden = true;
+  if (!error) message.hidden = true;
+
   tableWrap.hidden = !rows.length;
   renderContributors(rowsEl, sliced.items.map(row).join(""));
   renderPager(sliced.page, sliced.totalPages);
@@ -474,19 +497,32 @@ function renderContributors(container, html) {
 }
 
 async function refresh() {
-  if (phase() === "before") return render();
+  if (phase() === "before" || isLoading) return render();
+
+  isLoading = true;
+  render();
+
+  const minimumLoadingTime = new Promise((resolve) => setTimeout(resolve, 600));
+
   try {
-    const fresh = await loadStandings(source, phase());
+    const [fresh] = await Promise.all([loadStandings(source, phase()), minimumLoadingTime]);
     snapshot = fresh;
     fromCache = false;
     error = "";
     writeCachedStandings(storageKey, fresh);
   } catch (e) {
+    await minimumLoadingTime;
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
+  } finally {
+    isLoading = false;
+    render();
   }
-  render();
 }
+
+retryButton.addEventListener("click", () => {
+  refresh();
+});
 
 const tabButtons = [...tabs.querySelectorAll("button")];
 
