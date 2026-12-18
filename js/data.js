@@ -33,6 +33,10 @@ export function isStale(generatedAt, phase, now = Date.now()) {
   return current - then > 30 * 60_000;
 }
 
+export function awaitingFinal(source, phase, snapshot) {
+  return phase === "over" && !source.mock && snapshot?.final !== true;
+}
+
 export async function loadStandings(source, phase) {
   if (source.mock) {
     return fetchJson(source.url);
