@@ -14,7 +14,7 @@ import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from
 import { setupShare } from "./share.js";
 import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
-import { phaseTitle } from "./title.js";
+import { phaseLabel, phaseTitle } from "./title.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -57,12 +57,15 @@ let board = "all";
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 const openShare = setupShare({
   mock: source.mock,
-  current: () =>
-    snapshot && {
+  current: () => {
+    if (!snapshot) return null;
+    const p = phase();
+    return {
       contributors: snapshot.contributors,
-      final: phase() === "over",
+      standingsLabel: p === "over" ? phaseLabel(p, source, snapshot) : null,
       generatedAt: snapshot.generatedAt,
-    },
+    };
+  },
 });
 let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
@@ -367,10 +370,7 @@ function renderStatus(p) {
       ? `From your last visit. ${error} Couldn't load fresh standings.`
       : "From your last visit. Refreshing.";
   } else {
-    let label = "Live.";
-    if (p === "over") {
-      label = awaitingFinal(source, p, snapshot) ? "Provisional standings." : "Final standings.";
-    }
+    const label = `${phaseLabel(p, source, snapshot)}.`;
     visibleText = label;
     if (updated) visibleText += ` ${updated}.`;
     if (error) {
@@ -398,6 +398,10 @@ function render() {
   const profileHandle = parseProfileRoute(location.hash);
   const isProfile = profileHandle !== null;
 
+  if (!isProfile || !snapshot || p === "before") {
+    document.title = phaseTitle(p, source, snapshot);
+  }
+
   countdown.hidden = p !== "before";
   totals.hidden = p === "before" || !snapshot || isProfile;
   tabs.hidden = p === "before" || isProfile;
@@ -406,7 +410,6 @@ function render() {
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
-    document.title = phaseTitle(p);
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
     podium.hidden = true;
@@ -417,7 +420,6 @@ function render() {
     return;
   }
   if (!snapshot) {
-    document.title = phaseTitle(p);
     podium.hidden = true;
     pager.hidden = true;
     searchWrap.hidden = true;
@@ -447,7 +449,6 @@ function render() {
     return;
   }
 
-  document.title = phaseTitle(p);
   profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
