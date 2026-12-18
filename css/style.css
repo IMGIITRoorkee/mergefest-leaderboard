@@ -11,6 +11,7 @@
   --easy: #86efac;
   --medium: #fde047;
   --hard: #fca5a5;
+  --me: #5eead4;
 }
 
 * {
@@ -393,6 +394,101 @@ p {
   font:
     500 15px "JetBrains Mono",
     monospace;
+}
+
+/* Find me */
+.find-me {
+  margin-bottom: 18px;
+}
+
+.find-me label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--mute);
+  font:
+    600 14px Poppins,
+    sans-serif;
+}
+
+.find-me-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.find-me-row .search-input {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 340px;
+}
+
+.find-me-row button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    600 14px Poppins,
+    sans-serif;
+  cursor: pointer;
+}
+
+.find-me-row button[type="submit"] {
+  border-color: var(--me);
+  background: var(--me);
+  color: var(--bg);
+}
+
+.find-me-note {
+  margin: 8px 0 0;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.find-me-note:empty {
+  display: none;
+}
+
+.you-tag {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--me);
+  color: var(--bg);
+  font:
+    600 12px/20px Poppins,
+    sans-serif;
+}
+
+.board tr.me td {
+  box-shadow:
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.board tr.me:not(.first, .second, .third) td {
+  background-color: color-mix(in srgb, var(--me) 14%, var(--navy));
+}
+
+.board tr.me td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--me),
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.board tr.me td:last-child {
+  box-shadow:
+    inset -3px 0 0 var(--me),
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.podium li.me .avatar,
+.podium li.me img {
+  outline-color: var(--me);
 }
 
 .search-input::placeholder {
@@ -846,6 +942,7 @@ p {
   .totals,
   .tabs,
   .search-wrap,
+  .find-me,
   .share-open,
   .countdown,
   .pager,

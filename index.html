@@ -128,6 +128,23 @@
             spellcheck="false"
           />
         </div>
+        <form class="find-me" id="findMe" hidden>
+          <label for="meInput">Find me</label>
+          <div class="find-me-row">
+            <input
+              type="text"
+              id="meInput"
+              class="search-input"
+              placeholder="Your GitHub handle"
+              autocomplete="username"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <button type="submit" id="meSave">Find me</button>
+            <button type="button" id="meClear" hidden>Clear</button>
+          </div>
+          <p class="find-me-note" id="meNote" role="status" aria-live="polite"></p>
+        </form>
 
         <div
           class="countdown"
