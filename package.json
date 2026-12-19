@@ -4,11 +4,14 @@
   "type": "module",
   "scripts": {
     "start": "serve -l 8080 .",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\"",
+    "test:e2e": "playwright test",
     "format": "prettier --write .",
-    "check": "prettier --check . && node --test"
+    "check": "prettier --check . && npm test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "axe-core": "^4.14.1",
     "prettier": "^3.10.2",
     "serve": "^14.2.8"
   }
