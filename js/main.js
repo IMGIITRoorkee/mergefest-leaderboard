@@ -10,7 +10,7 @@ import {
   readCachedStandings,
   writeCachedStandings,
 } from "./data.js";
-import { findContributorProfile, parseProfileRoute } from "./profile.js";
+import { findContributorProfile, parseProfileRoute, profileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { setupShare } from "./share.js";
 import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
@@ -73,6 +73,9 @@ let hasRenderedStatus = false;
 let boardScrollY = 0;
 let wasProfile = parseProfileRoute(location.hash) !== null;
 let enteredFromBoard = false;
+// The contributor whose profile was opened from the board, to put focus back
+// on their link when going back.
+let returnToHandle = null;
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -150,10 +153,10 @@ function solvedCell(value) {
 function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
-  const profileRoute = `#/u/${encodeURIComponent(c.handle)}`;
+  const route = profileRoute(c.handle);
   // mock handles aren't real accounts, so no avatars for them
   return source.mock
-    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${profileRoute}">${handle}</a>`
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${route}">${handle}</a>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
 }
 
@@ -273,7 +276,7 @@ function renderProfile(handle) {
       <div class="profile-identity">
         ${avatar}
         <div>
-          <h2 class="profile-handle">${escapedHandle}</h2>
+          <h2 class="profile-handle" tabindex="-1">${escapedHandle}</h2>
           <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
         </div>
         ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
@@ -655,6 +658,7 @@ document.addEventListener("click", (e) => {
   if (link && !wasProfile) {
     boardScrollY = window.scrollY;
     enteredFromBoard = true;
+    returnToHandle = parseProfileRoute(link.getAttribute("href"));
   }
 });
 
@@ -677,11 +681,34 @@ window.addEventListener("hashchange", () => {
   if (wasProfile && !isProfile) {
     enteredFromBoard = false;
     window.scrollTo({ top: boardScrollY });
+    focusBoardLink(returnToHandle);
+    returnToHandle = null;
   } else {
     window.scrollTo({ top: 0 });
+    if (isProfile) focusProfile();
   }
   wasProfile = isProfile;
 });
+
+// Without these, focus falls back to <body> on every move between the board
+// and a profile, so keyboard users start again from the top and screen readers
+// don't announce the new page.
+function focusProfile() {
+  const target =
+    profileEl.querySelector(".profile-handle") ?? profileEl.querySelector(".back-link");
+  target?.focus({ preventScroll: true });
+}
+
+/** Focuses the contributor's link on the board, or the board's heading if it's gone. */
+function focusBoardLink(handle) {
+  const link = [...document.querySelectorAll('a[href^="#/u/"]')].find(
+    (a) =>
+      !profileEl.contains(a) &&
+      a.getClientRects().length > 0 &&
+      parseProfileRoute(a.getAttribute("href")) === handle,
+  );
+  (link ?? leaderboardHeading).focus({ preventScroll: true });
+}
 
 if (phase() !== "before") {
   const cached = readCachedStandings(storageKey);
