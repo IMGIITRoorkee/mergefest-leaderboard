@@ -34,7 +34,7 @@ export function formatCardDate(iso) {
 
 // Everything the card says about a person, as plain strings.
 // `person` is a row from rankBoard(); `context` says which board and which snapshot it came from.
-export function shareCardText(person, { board = "all", final = false, generatedAt } = {}) {
+export function shareCardText(person, { board = "all", standingsLabel, generatedAt } = {}) {
   const solved = person.solved ?? {};
   const easy = Number(solved.easy) || 0;
   const medium = Number(solved.medium) || 0;
@@ -51,7 +51,7 @@ export function shareCardText(person, { board = "all", final = false, generatedA
       ["Medium", medium],
       ["Hard", hard],
     ],
-    stamp: final ? "Final standings" : date ? `Live standings · ${date}` : "Live standings",
+    stamp: standingsLabel ?? (date ? `Live standings · ${date}` : "Live standings"),
     medal: person.rank && person.rank <= 3 ? MEDALS[person.rank - 1] : MEDALS[0],
   };
 }
@@ -308,7 +308,7 @@ export function boardsFor(year) {
 }
 
 // Wires up the "Share your rank" dialog and returns open(handle), or null if the browser can't
-// show it. `current()` returns { contributors, final, generatedAt } for the loaded standings.
+// show it. `current()` returns the contributors, standings label and timestamp for the loaded snapshot.
 export function setupShare({ current, mock }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $("shareDialog");

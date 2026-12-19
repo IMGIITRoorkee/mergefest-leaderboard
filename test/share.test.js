@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rankBoard } from "../js/rank.js";
 import { findContributorProfile } from "../js/profile.js";
+import { phaseLabel } from "../js/title.js";
 import {
   boardsFor,
   cardFileName,
@@ -44,12 +45,17 @@ test("the card uses the rank on the board being shown", () => {
   assert.equal(shareCardText(first, { board: "first" }).board, "1st-year board");
 });
 
-test("final standings are labelled as final", () => {
+test("a first-place card is provisional until the loaded snapshot is final", () => {
   const [p] = rankBoard([person("a_b", 1, 15)], "all");
-  assert.equal(
-    shareCardText(p, { final: true, generatedAt: "2027-01-15T19:30:00Z" }).stamp,
-    "Final standings",
-  );
+  const card = (snapshot) =>
+    shareCardText(p, {
+      standingsLabel: phaseLabel("over", { mock: false }, snapshot),
+      generatedAt: "2027-01-15T19:30:00Z",
+    });
+  assert.equal(card({}).rank, "#1");
+  assert.equal(card({}).stamp, "Provisional standings");
+  assert.equal(card({ final: false }).stamp, "Provisional standings");
+  assert.equal(card({ final: true }).stamp, "Final standings");
 });
 
 test("people on 0 points aren't given a rank", () => {
