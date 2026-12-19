@@ -142,6 +142,11 @@ function initial(handle) {
   return handle.charAt(0).toUpperCase();
 }
 
+function solvedCell(value) {
+  return value === 0
+    ? '<span class="zero" aria-hidden="true">·</span><span class="sr-only">0</span>'
+    : value;
+}
 function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
@@ -179,9 +184,9 @@ function row(c) {
     <td class="num rank">${rankDisplay}</td>
     <td><div class="who">${contributor(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
-    <td class="num">${c.solved.easy}</td>
-    <td class="num">${c.solved.medium}</td>
-    <td class="num">${c.solved.hard}</td>
+    <td class="num">${solvedCell(c.solved.easy)}</td>
+    <td class="num">${solvedCell(c.solved.medium)}</td>
+    <td class="num">${solvedCell(c.solved.hard)}</td>
     <td class="num points">${c.points}</td>
   </tr>`;
 }
