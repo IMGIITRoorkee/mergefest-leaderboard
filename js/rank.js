@@ -30,12 +30,57 @@ export function rankBoard(contributors, board) {
   return people.map((c, i) => ({ ...c, rank: c.points > 0 ? i + 1 : null }));
 }
 
+function normalizeHandle(value) {
+  return String(value ?? "")
+    .toLowerCase()
+    .replace(/[-_]/g, "");
+}
+
+// Compare the query with any part of the handle. Skipped prefixes and suffixes
+// are free; a replacement, insertion, deletion, or adjacent swap costs one.
+function substringDistance(query, handle) {
+  let previous = new Array(handle.length + 1).fill(0);
+  let beforePrevious;
+  for (let i = 1; i <= query.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= handle.length; j++) {
+      current[j] = Math.min(
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + (query[i - 1] === handle[j - 1] ? 0 : 1),
+      );
+      if (i > 1 && j > 1 && query[i - 1] === handle[j - 2] && query[i - 2] === handle[j - 1]) {
+        current[j] = Math.min(current[j], beforePrevious[j - 2] + 1);
+      }
+    }
+    beforePrevious = previous;
+    previous = current;
+  }
+  return previous.reduce((best, distance) => Math.min(best, distance), query.length);
+}
+
 export function filterByHandle(rows, query) {
-  const q = String(query ?? "")
-    .trim()
-    .toLowerCase();
+  const q = normalizeHandle(String(query ?? "").trim());
   if (!q) return rows;
-  return rows.filter((c) => c.handle.toLowerCase().includes(q));
+  const candidates = rows.map((row, index) => ({
+    row,
+    index,
+    handle: normalizeHandle(row.handle),
+  }));
+  const exact = candidates.filter(({ handle }) => handle.includes(q));
+  if (exact.length) return exact.map(({ row }) => row);
+
+  // Typo limits use the query's length after normalization:
+  // 1–3 characters: no typos.
+  // 4–7 characters: at most 1 typo.
+  // 8+ characters: at most 2 typos.
+  const limit = q.length <= 3 ? 0 : q.length <= 7 ? 1 : 2;
+  if (!limit) return [];
+  return candidates
+    .map((candidate) => ({ ...candidate, distance: substringDistance(q, candidate.handle) }))
+    .filter(({ distance }) => distance <= limit)
+    .sort((a, b) => a.distance - b.distance || a.index - b.index)
+    .map(({ row }) => row);
 }
 
 export const PAGE_SIZE = 50;
