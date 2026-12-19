@@ -1,3 +1,4 @@
+import { boardFromHash, hashForBoard } from "./board.js";
 import { config } from "./config.js";
 import {
   awaitingFinal,
@@ -53,7 +54,7 @@ let snapshot = null;
 let refreshing = false;
 let fromCache = false;
 let error = "";
-let board = "all";
+let board = boardFromHash(location.hash);
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 const openShare = setupShare({
   mock: source.mock,
@@ -144,6 +145,11 @@ function initial(handle) {
   return handle.charAt(0).toUpperCase();
 }
 
+function solvedCell(value) {
+  return value === 0
+    ? '<span class="zero" aria-hidden="true">·</span><span class="sr-only">0</span>'
+    : value;
+}
 function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
@@ -181,9 +187,9 @@ function row(c) {
     <td class="num rank">${rankDisplay}</td>
     <td><div class="who">${contributor(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
-    <td class="num">${c.solved.easy}</td>
-    <td class="num">${c.solved.medium}</td>
-    <td class="num">${c.solved.hard}</td>
+    <td class="num">${solvedCell(c.solved.easy)}</td>
+    <td class="num">${solvedCell(c.solved.medium)}</td>
+    <td class="num">${solvedCell(c.solved.hard)}</td>
     <td class="num points">${c.points}</td>
   </tr>`;
 }
@@ -291,6 +297,9 @@ function renderProfile(handle) {
 
 function syncPageUrl(nextPage) {
   const url = new URL(location.href);
+  // keep the board in the address so it can be copied; replaceState so tab
+  // switches don't add history entries. Profile routes keep their own hash.
+  if (parseProfileRoute(location.hash) === null) url.hash = hashForBoard(board);
   if (nextPage <= 1) {
     url.searchParams.delete("page");
   } else {
@@ -523,22 +532,32 @@ async function refresh() {
 
 const tabButtons = [...tabs.querySelectorAll("button")];
 
-function selectTab(button) {
+function showTab(button) {
   board = button.dataset.board;
-  page = 1;
-  syncPageUrl(1);
   tabButtons.forEach((b) => {
     const selected = b === button;
     b.setAttribute("aria-selected", String(selected));
     b.tabIndex = selected ? 0 : -1;
   });
   tableWrap.setAttribute("aria-labelledby", button.id);
+}
+
+function selectTab(button) {
+  showTab(button);
+  page = 1;
+  syncPageUrl(1);
   render();
 }
 
 tabButtons.forEach((button) => {
   button.addEventListener("click", () => selectTab(button));
 });
+
+function tabFor(name) {
+  return tabButtons.find((b) => b.dataset.board === name) ?? tabButtons[0];
+}
+
+showTab(tabFor(board));
 
 tabs.addEventListener("keydown", (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -631,7 +650,7 @@ document.addEventListener("click", (e) => {
     if (enteredFromBoard) {
       history.back();
     } else {
-      location.hash = "";
+      location.hash = hashForBoard(board);
     }
     return;
   }
@@ -650,6 +669,11 @@ profileEl.addEventListener("click", (e) => {
 
 window.addEventListener("hashchange", () => {
   const isProfile = parseProfileRoute(location.hash) !== null;
+  if (!isProfile && boardFromHash(location.hash) !== board) {
+    showTab(tabFor(boardFromHash(location.hash)));
+    page = 1;
+    syncPageUrl(1);
+  }
   if (!wasProfile && isProfile) {
     enteredFromBoard = true;
   }
