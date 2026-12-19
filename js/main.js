@@ -1,8 +1,21 @@
+import { boardFromHash, hashForBoard } from "./board.js";
 import { config } from "./config.js";
-import { isStale, loadStandings, phaseAt, pickSource } from "./data.js";
+import {
+  awaitingFinal,
+  cacheKey,
+  isStale,
+  loadStandings,
+  phaseAt,
+  pickSource,
+  readCachedStandings,
+  writeCachedStandings,
+} from "./data.js";
+import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
-import { formatUpdated } from "./time.js";
+import { setupShare } from "./share.js";
+import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
+import { phaseLabel, phaseTitle } from "./title.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -10,25 +23,56 @@ const statusAnnouncement = $("statusAnnouncement");
 const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
+const endCountdown = $("endCountdown");
 const totals = $("totals");
 const tabs = $("tabs");
 const podium = $("podium");
 const searchWrap = $("searchWrap");
 const searchInput = $("search");
 const tableWrap = $("tableWrap");
+const skipToStandings = $("skipToStandings");
+const leaderboardHeading = $("leaderboardHeading");
+
+skipToStandings.addEventListener("click", (event) => {
+  event.preventDefault();
+
+  const target = tableWrap.hidden ? leaderboardHeading : tableWrap;
+
+  target.focus();
+  target.scrollIntoView({ block: "start" });
+});
 const rowsEl = $("rows");
 const message = $("message");
 const note = $("note");
 const pager = $("pager");
 const countdownText = $("countdownText");
+const profileEl = $("profile");
 
 const source = pickSource(location.hostname, location.search);
+const storageKey = cacheKey(source);
 let snapshot = null;
+let refreshing = false;
+let fromCache = false;
 let error = "";
-let board = "all";
+let board = boardFromHash(location.hash);
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
+const openShare = setupShare({
+  mock: source.mock,
+  current: () => {
+    if (!snapshot) return null;
+    const p = phase();
+    return {
+      contributors: snapshot.contributors,
+      standingsLabel: p === "over" ? phaseLabel(p, source, snapshot) : null,
+      generatedAt: snapshot.generatedAt,
+    };
+  },
+});
 let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
+let boardScrollY = 0;
+let wasProfile = parseProfileRoute(location.hash) !== null;
+let enteredFromBoard = false;
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -56,6 +100,13 @@ function drawClock() {
   clock.innerHTML = parts
     .map(([n, unit]) => `<div><b>${String(n).padStart(2, "0")}</b><span>${unit}</span></div>`)
     .join("");
+}
+function drawEndCountdown() {
+  const end = new Date(config.end).getTime();
+  const now = Date.now();
+  const text = formatEndCountdown(end, now);
+  endCountdown.textContent = text;
+  endCountdown.hidden = phase() !== "live" || text === "";
 }
 
 function updateCountdownLabel() {
@@ -99,11 +150,18 @@ function solvedCell(value) {
 function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
-  // mock handles aren't real accounts, so no avatars or profile links for them
+  const profileRoute = `#/u/${encodeURIComponent(c.handle)}`;
+  // mock handles aren't real accounts, so no avatars for them
   return source.mock
-    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><span>${handle}</span>`
-    : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profile}">${handle}</a>`;
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${profileRoute}">${handle}</a>`
+    : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
 }
+
+const podiumRanks = {
+  1: { className: "first", medal: "🥇" },
+  2: { className: "second", medal: "🥈" },
+  3: { className: "third", medal: "🥉" },
+};
 
 function place(c) {
   return `<li>
@@ -114,8 +172,16 @@ function place(c) {
 }
 
 function row(c) {
-  return `<tr class="${c.rank === 1 ? "top" : ""}">
-    <td class="num rank">${c.rank ?? "–"}</td>
+  const achievement = podiumRanks[c.rank];
+  const rankDisplay = `
+  <span class="rank-badge">
+    <span class="rank-number">${c.rank ?? "–"}</span>
+    <span class="rank-medal" aria-hidden="true">${achievement ? achievement.medal : ""}</span>
+  </span>
+`;
+
+  return `<tr class="${achievement ? achievement.className : ""}">
+    <td class="num rank">${rankDisplay}</td>
     <td><div class="who">${contributor(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
     <td class="num">${solvedCell(c.solved.easy)}</td>
@@ -125,8 +191,112 @@ function row(c) {
   </tr>`;
 }
 
+function attachAvatarFallback(container, handleText, extraClass = "") {
+  container.querySelectorAll("img").forEach((img) => {
+    img.addEventListener(
+      "error",
+      () => {
+        const fallback = document.createElement("span");
+        fallback.className = extraClass ? `avatar ${extraClass}` : "avatar";
+        fallback.setAttribute("aria-hidden", "true");
+        fallback.textContent = initial(handleText || img.nextElementSibling?.textContent || "");
+        img.replaceWith(fallback);
+      },
+      { once: true },
+    );
+  });
+}
+
+function prRow(pr) {
+  const tier = escape(pr.tier);
+  const dateText = pr.at ? escape(formatDateTime(pr.at)) : "–";
+  const issueText = pr.issue !== null ? `#${pr.issue}` : "–";
+  const prText = pr.pr !== null ? `#${pr.pr}` : "PR";
+  return `<tr>
+    <td class="repo">${escape(pr.repo)}</td>
+    <td class="num pr-issue">${issueText}</td>
+    <td class="pr-tier"><span class="tier tier-${tier}">${tier}</span></td>
+    <td class="num points">+${pr.points}</td>
+    <td class="pr-date">${dateText}</td>
+    <td class="num pr-link-cell"><a class="pr-link" href="${escape(pr.url)}" target="_blank" rel="noopener noreferrer">${prText} ↗</a></td>
+  </tr>`;
+}
+
+function renderProfile(handle) {
+  const person = findContributorProfile(snapshot, handle);
+  const backLink = `<a class="back-link" href="#">← Back to leaderboard</a>`;
+
+  if (!person) {
+    document.title = "Not found · MergeFest 2026";
+    const label = handle ? `Contributor "${escape(handle)}" not found.` : "Contributor not found.";
+    profileEl.innerHTML = `${backLink}<p class="message">${label}</p>`;
+    return;
+  }
+
+  document.title = `${person.handle} · MergeFest 2026`;
+  const escapedHandle = escape(person.handle);
+  const githubUrl = `https://github.com/${encodeURIComponent(person.handle)}`;
+  const avatar = source.mock
+    ? `<span class="avatar avatar-lg" aria-hidden="true">${escape(initial(person.handle))}</span>`
+    : `<img class="avatar-lg-img" src="${githubUrl}.png?size=96" alt="" width="56" height="56">`;
+
+  const rankItems = [
+    `<div class="stat-item"><dt>Overall rank</dt><dd>${person.overallRank ? `#${person.overallRank}` : "–"}</dd></div>`,
+  ];
+  if (person.year === 1) {
+    rankItems.push(
+      `<div class="stat-item"><dt>1st-year rank</dt><dd>${person.firstYearRank ? `#${person.firstYearRank}` : "–"}</dd></div>`,
+    );
+  }
+
+  const prsHtml = person.prs.length
+    ? `<div class="table-wrap">
+        <table class="board pr-table">
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th class="num">Issue</th>
+              <th>Difficulty</th>
+              <th class="num">Points</th>
+              <th>Date</th>
+              <th class="num">PR</th>
+            </tr>
+          </thead>
+          <tbody>${person.prs.map(prRow).join("")}</tbody>
+        </table>
+      </div>`
+    : `<p class="message">No merged pull requests yet.</p>`;
+
+  profileEl.innerHTML = `
+    ${backLink}
+    <div class="profile-card">
+      <div class="profile-identity">
+        ${avatar}
+        <div>
+          <h2 class="profile-handle">${escapedHandle}</h2>
+          <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
+        </div>
+        ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
+      </div>
+      <dl class="profile-stats" aria-label="Contributor stats">
+        ${rankItems.join("")}
+        <div class="stat-item"><dt>Total points</dt><dd class="stat-points">${person.points.toLocaleString("en-IN")}</dd></div>
+        <div class="stat-item"><dt>Easy</dt><dd>${person.solved.easy}</dd></div>
+        <div class="stat-item"><dt>Medium</dt><dd>${person.solved.medium}</dd></div>
+        <div class="stat-item"><dt>Hard</dt><dd>${person.solved.hard}</dd></div>
+      </dl>
+    </div>
+    <h3 class="section-title">Merged pull requests (${person.prs.length})</h3>
+    ${prsHtml}
+  `;
+  attachAvatarFallback(profileEl, person.handle, "avatar-lg");
+}
+
 function syncPageUrl(nextPage) {
   const url = new URL(location.href);
+  // keep the board in the address so it can be copied; replaceState so tab
+  // switches don't add history entries. Profile routes keep their own hash.
+  if (parseProfileRoute(location.hash) === null) url.hash = hashForBoard(board);
   if (nextPage <= 1) {
     url.searchParams.delete("page");
   } else {
@@ -197,20 +367,28 @@ function announceStatus(text) {
 }
 
 function renderStatus(p) {
-  const label = p === "over" ? "Final standings." : "Live.";
   const updated = snapshot?.generatedAt ? formatUpdated(snapshot.generatedAt) : "";
+  let visibleText;
+  let announcement;
 
-  let visibleText = label;
-
-  if (updated) visibleText += ` ${updated}.`;
-
-  if (error) {
-    visibleText += " Showing the last copy we loaded.";
+  if (fromCache) {
+    visibleText = "From your last visit.";
+    if (updated) visibleText += ` ${updated}.`;
+    visibleText += error ? " Couldn't load fresh standings." : " Refreshing…";
+    announcement = error
+      ? `From your last visit. ${error} Couldn't load fresh standings.`
+      : "From your last visit. Refreshing.";
+  } else {
+    const label = `${phaseLabel(p, source, snapshot)}.`;
+    visibleText = label;
+    if (updated) visibleText += ` ${updated}.`;
+    if (error) {
+      visibleText += " Showing the last copy we loaded.";
+    }
+    announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
   }
 
   status.textContent = visibleText;
-
-  const announcement = error ? `${label} ${error} Showing the last copy we loaded.` : label;
 
   if (!hasRenderedStatus) {
     hasRenderedStatus = true;
@@ -226,24 +404,35 @@ function renderStatus(p) {
 
 function render() {
   const p = phase();
+  const profileHandle = parseProfileRoute(location.hash);
+  const isProfile = profileHandle !== null;
+
+  if (!isProfile || !snapshot || p === "before") {
+    document.title = phaseTitle(p, source, snapshot);
+  }
+
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || !snapshot;
-  tabs.hidden = p === "before";
-  searchWrap.hidden = p === "before";
+  totals.hidden = p === "before" || !snapshot || isProfile;
+  tabs.hidden = p === "before" || isProfile;
+  searchWrap.hidden = p === "before" || isProfile;
 
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
+    podium.hidden = true;
     tableWrap.hidden = true;
     pager.hidden = true;
     message.hidden = true;
+    profileEl.hidden = true;
     return;
   }
   if (!snapshot) {
+    podium.hidden = true;
     pager.hidden = true;
     searchWrap.hidden = true;
+    profileEl.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     if (error) announceStatus(error);
     staleWarning.hidden = true;
@@ -259,6 +448,17 @@ function render() {
     note.innerHTML = `Easy ${escape(easy.points)}, medium ${escape(medium.points)}, hard ${escape(hard.points)} points · ties go to whoever got there first · <a href="${escape(rulesUrl)}">Full rules</a>`;
   }
 
+  if (isProfile) {
+    podium.hidden = true;
+    tableWrap.hidden = true;
+    pager.hidden = true;
+    message.hidden = true;
+    profileEl.hidden = false;
+    renderProfile(profileHandle);
+    return;
+  }
+
+  profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
   totals.querySelectorAll("[data-total]").forEach((el) => {
@@ -304,43 +504,74 @@ function render() {
 
 function renderContributors(container, html) {
   container.innerHTML = html;
-  container.querySelectorAll("img").forEach((img) => {
-    img.addEventListener(
-      "error",
-      () => {
-        const fallback = document.createElement("span");
-        fallback.className = "avatar";
-        fallback.setAttribute("aria-hidden", "true");
-        fallback.textContent = initial(img.nextElementSibling.textContent);
-        img.replaceWith(fallback);
-      },
-      { once: true },
-    );
-  });
+  attachAvatarFallback(container);
 }
 
 async function refresh() {
-  if (phase() === "before") return render();
+  if (refreshing) return;
+  const p = phase();
+  if (p === "before") return render();
+  refreshing = true;
   try {
-    snapshot = await loadStandings(source, phase());
+    const fresh = await loadStandings(source, p);
+    snapshot = fresh;
+    fromCache = false;
     error = "";
+    writeCachedStandings(storageKey, fresh);
   } catch (e) {
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
+  } finally {
+    refreshing = false;
   }
   render();
 }
 
-tabs.querySelectorAll("button").forEach((button) => {
-  button.addEventListener("click", () => {
-    board = button.dataset.board;
-    page = 1;
-    syncPageUrl(1);
-    tabs
-      .querySelectorAll("button")
-      .forEach((b) => b.setAttribute("aria-selected", String(b === button)));
-    render();
+const tabButtons = [...tabs.querySelectorAll("button")];
+
+function showTab(button) {
+  board = button.dataset.board;
+  tabButtons.forEach((b) => {
+    const selected = b === button;
+    b.setAttribute("aria-selected", String(selected));
+    b.tabIndex = selected ? 0 : -1;
   });
+  tableWrap.setAttribute("aria-labelledby", button.id);
+}
+
+function selectTab(button) {
+  showTab(button);
+  page = 1;
+  syncPageUrl(1);
+  render();
+}
+
+tabButtons.forEach((button) => {
+  button.addEventListener("click", () => selectTab(button));
+});
+
+function tabFor(name) {
+  return tabButtons.find((b) => b.dataset.board === name) ?? tabButtons[0];
+}
+
+showTab(tabFor(board));
+
+tabs.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const i = tabButtons.indexOf(document.activeElement);
+  if (i === -1) return;
+  const last = tabButtons.length - 1;
+  const moves = {
+    ArrowRight: i === last ? 0 : i + 1,
+    ArrowLeft: i === 0 ? last : i - 1,
+    Home: 0,
+    End: last,
+  };
+  if (!Object.hasOwn(moves, e.key)) return;
+  e.preventDefault();
+  const next = tabButtons[moves[e.key]];
+  next.focus();
+  selectTab(next);
 });
 
 pager.addEventListener("click", (e) => {
@@ -390,6 +621,7 @@ document.addEventListener("keydown", (e) => {
 let lastPhase = phase();
 setInterval(() => {
   if (phase() === "before") drawClock();
+  drawEndCountdown();
   if (phase() !== lastPhase) {
     lastPhase = phase();
     refresh();
@@ -405,10 +637,63 @@ setInterval(() => {
 }, 60_000);
 
 setInterval(() => {
-  if (phase() === "live" && !source.mock) refresh();
+  const p = phase();
+  if ((p === "live" && !source.mock) || awaitingFinal(source, p, snapshot)) refresh();
 }, config.refreshMs);
 
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".back-link")) {
+    e.preventDefault();
+    if (enteredFromBoard) {
+      history.back();
+    } else {
+      location.hash = hashForBoard(board);
+    }
+    return;
+  }
+  const link = e.target.closest('a[href^="#/u/"]');
+  if (link && !wasProfile) {
+    boardScrollY = window.scrollY;
+    enteredFromBoard = true;
+  }
+});
+
+profileEl.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-share]");
+  if (button) openShare(button.dataset.share);
+});
+
+window.addEventListener("hashchange", () => {
+  const isProfile = parseProfileRoute(location.hash) !== null;
+  if (!isProfile && boardFromHash(location.hash) !== board) {
+    showTab(tabFor(boardFromHash(location.hash)));
+    page = 1;
+    syncPageUrl(1);
+  }
+  if (!wasProfile && isProfile) {
+    enteredFromBoard = true;
+  }
+  render();
+  if (wasProfile && !isProfile) {
+    enteredFromBoard = false;
+    window.scrollTo({ top: boardScrollY });
+  } else {
+    window.scrollTo({ top: 0 });
+  }
+  wasProfile = isProfile;
+});
+
+if (phase() !== "before") {
+  const cached = readCachedStandings(storageKey);
+  if (cached) {
+    snapshot = cached;
+    fromCache = true;
+    render();
+  }
+}
+
 drawClock();
+drawEndCountdown();
 
 if (phase() === "before") {
   updateCountdownLabel();
