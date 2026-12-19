@@ -34,8 +34,9 @@ const note = $("note");
 const pager = $("pager");
 const countdownText = $("countdownText");
 const profileEl = $("profile");
-const findMeForm = $("findMe");
-const meInput = $("meInput");
+const meBar = $("meBar");
+const meSave = $("meSave");
+const meJump = $("meJump");
 const meClear = $("meClear");
 const meNote = $("meNote");
 
@@ -63,7 +64,6 @@ let enteredFromBoard = false;
 let me = readMe();
 // scroll to your row on the next render that can show it
 let pendingScroll = Boolean(me);
-meInput.value = me;
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -396,8 +396,9 @@ function render() {
   totals.hidden = p === "before" || !snapshot || isProfile;
   tabs.hidden = p === "before" || isProfile;
   searchWrap.hidden = p === "before" || isProfile;
-  findMeForm.hidden = p === "before" || isProfile || !snapshot;
-  meClear.hidden = !me;
+  meBar.hidden = p === "before" || isProfile || !snapshot || !me;
+  const typed = searchInput.value.trim();
+  meSave.hidden = p === "before" || isProfile || !snapshot || !typed || sameHandle(typed, me);
 
   if (p === "before") {
     hasRenderedStatus = true;
@@ -456,11 +457,12 @@ function render() {
   podium.hidden = !places.length;
   renderContributors(podium, places.map(place).join(""));
   meNote.textContent = meNoteText(ranked);
+  meJump.hidden = findMe(ranked, me) === -1;
 
   if (!ranked.length) {
     pager.hidden = true;
     searchWrap.hidden = true;
-    findMeForm.hidden = true;
+    meBar.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
@@ -600,24 +602,28 @@ const syncSearchPlaceholder = () => {
 syncSearchPlaceholder();
 isMobile.addEventListener("change", syncSearchPlaceholder);
 
-findMeForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  me = saveMe(meInput.value);
-  meInput.value = me;
-  pendingScroll = Boolean(me);
-  // a search could hide your row, so finding yourself clears it
-  if (me) searchInput.value = "";
+meSave.addEventListener("click", () => {
+  me = saveMe(searchInput.value);
+  if (!me) return;
+  // the search could hide your row, so saving yourself clears it
+  searchInput.value = "";
+  pendingScroll = true;
   page = 1;
   syncPageUrl(1);
   render();
 });
 
+meJump.addEventListener("click", () => {
+  searchInput.value = "";
+  pendingScroll = true;
+  render();
+});
+
 meClear.addEventListener("click", () => {
   me = saveMe("");
-  meInput.value = "";
   pendingScroll = false;
   render();
-  meInput.focus();
+  searchInput.focus();
 });
 
 searchInput.addEventListener("input", () => {

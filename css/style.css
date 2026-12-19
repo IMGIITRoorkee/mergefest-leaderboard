@@ -396,33 +396,19 @@ p {
     monospace;
 }
 
-/* Find me */
-.find-me {
-  margin-bottom: 18px;
-}
-
-.find-me label {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--mute);
-  font:
-    600 14px Poppins,
-    sans-serif;
-}
-
-.find-me-row {
+/* One box: search, and save yourself from it */
+.search-row {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
-.find-me-row .search-input {
-  flex: 1 1 160px;
+.search-row .search-input {
+  flex: 1 1 auto;
   min-width: 0;
-  max-width: 340px;
 }
 
-.find-me-row button {
+.me-save,
+.me-actions button {
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--line2);
@@ -432,23 +418,35 @@ p {
   font:
     600 14px Poppins,
     sans-serif;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.find-me-row button[type="submit"] {
+.me-save {
+  flex: none;
   border-color: var(--me);
   background: var(--me);
   color: var(--bg);
 }
 
-.find-me-note {
-  margin: 8px 0 0;
+.me-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 18px;
+}
+
+.me-note {
+  flex: 1 1 220px;
+  margin: 0;
   color: var(--mute);
   font-size: 14px;
 }
 
-.find-me-note:empty {
-  display: none;
+.me-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .you-tag {
@@ -942,7 +940,7 @@ p {
   .totals,
   .tabs,
   .search-wrap,
-  .find-me,
+  .me-bar,
   .share-open,
   .countdown,
   .pager,
