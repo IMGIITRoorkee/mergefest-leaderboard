@@ -618,7 +618,6 @@ p {
   opacity: 0.35;
 }
 
-
 @media print {
   @page {
     margin: 12mm;
