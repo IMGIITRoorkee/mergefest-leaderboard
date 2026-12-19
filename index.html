@@ -123,15 +123,26 @@
         </div>
         <ol class="podium" id="podium" aria-label="Top contributors" hidden></ol>
         <div class="search-wrap" id="searchWrap" hidden>
-          <input
-            type="search"
-            id="search"
-            class="search-input"
-            placeholder="Search by handle"
-            aria-label="Search by handle"
-            autocomplete="off"
-            spellcheck="false"
-          />
+          <div class="search-row">
+            <input
+              type="search"
+              id="search"
+              class="search-input"
+              placeholder="Search by handle"
+              aria-label="Search by handle"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <button type="button" id="meSave" class="me-save" hidden>This is me</button>
+          </div>
+        </div>
+        <div class="me-bar" id="meBar" hidden>
+          <p class="me-note" id="meNote" role="status" aria-live="polite"></p>
+          <div class="me-actions">
+            <button type="button" id="meJump" hidden>Jump to me</button>
+            <button type="button" id="meClear">Clear</button>
+          </div>
         </div>
 
         <div

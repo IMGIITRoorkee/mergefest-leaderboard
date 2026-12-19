@@ -11,6 +11,7 @@
   --easy: #86efac;
   --medium: #fde047;
   --hard: #fca5a5;
+  --me: #5eead4;
 }
 
 * {
@@ -393,6 +394,99 @@ p {
   font:
     500 15px "JetBrains Mono",
     monospace;
+}
+
+/* One box: search, and save yourself from it */
+.search-row {
+  display: flex;
+  gap: 8px;
+}
+
+.search-row .search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.me-save,
+.me-actions button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    600 14px Poppins,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.me-save {
+  flex: none;
+  border-color: var(--me);
+  background: var(--me);
+  color: var(--bg);
+}
+
+.me-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 18px;
+}
+
+.me-note {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.me-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.you-tag {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--me);
+  color: var(--bg);
+  font:
+    600 12px/20px Poppins,
+    sans-serif;
+}
+
+.board tr.me td {
+  box-shadow:
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.board tr.me:not(.first, .second, .third) td {
+  background-color: color-mix(in srgb, var(--me) 14%, var(--navy));
+}
+
+.board tr.me td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--me),
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.board tr.me td:last-child {
+  box-shadow:
+    inset -3px 0 0 var(--me),
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.podium li.me .avatar,
+.podium li.me img {
+  outline-color: var(--me);
 }
 
 .search-input::placeholder {
@@ -846,6 +940,7 @@ p {
   .totals,
   .tabs,
   .search-wrap,
+  .me-bar,
   .share-open,
   .countdown,
   .pager,

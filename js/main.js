@@ -10,6 +10,7 @@ import {
   readCachedStandings,
   writeCachedStandings,
 } from "./data.js";
+import { findMe, pageOf, readMe, sameHandle, saveMe } from "./me.js";
 import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { setupShare } from "./share.js";
@@ -47,6 +48,11 @@ const note = $("note");
 const pager = $("pager");
 const countdownText = $("countdownText");
 const profileEl = $("profile");
+const meBar = $("meBar");
+const meSave = $("meSave");
+const meJump = $("meJump");
+const meClear = $("meClear");
+const meNote = $("meNote");
 
 const source = pickSource(location.hostname, location.search);
 const storageKey = cacheKey(source);
@@ -73,6 +79,9 @@ let hasRenderedStatus = false;
 let boardScrollY = 0;
 let wasProfile = parseProfileRoute(location.hash) !== null;
 let enteredFromBoard = false;
+let me = readMe();
+// scroll to your row on the next render that can show it
+let pendingScroll = Boolean(me);
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -158,9 +167,17 @@ const podiumRanks = {
   3: { className: "third", medal: "🥉" },
 };
 
+function mineClass(c) {
+  return sameHandle(c.handle, me) ? "me" : "";
+}
+
+function youTag(c) {
+  return mineClass(c) ? `<span class="you-tag">You</span>` : "";
+}
+
 function place(c) {
-  return `<li>
-    <div class="who">${contributor(c)}</div>
+  return `<li class="${mineClass(c)}">
+    <div class="who">${contributor(c)}${youTag(c)}</div>
     <span>${c.points} pts</span>
     <strong>${c.rank}</strong>
   </li>`;
@@ -175,9 +192,10 @@ function row(c) {
   </span>
 `;
 
-  return `<tr class="${achievement ? achievement.className : ""}">
+  const classes = [achievement?.className, mineClass(c)].filter(Boolean).join(" ");
+  return `<tr class="${classes}">
     <td class="num rank">${rankDisplay}</td>
-    <td><div class="who">${contributor(c)}</div></td>
+    <td><div class="who">${contributor(c)}${youTag(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
     <td class="num">${c.solved.easy}</td>
     <td class="num">${c.solved.medium}</td>
@@ -410,6 +428,9 @@ function render() {
   totals.hidden = p === "before" || !snapshot || isProfile;
   tabs.hidden = p === "before" || isProfile;
   searchWrap.hidden = p === "before" || isProfile;
+  meBar.hidden = p === "before" || isProfile || !snapshot || !me;
+  const typed = searchInput.value.trim();
+  meSave.hidden = p === "before" || isProfile || !snapshot || !typed || sameHandle(typed, me);
 
   if (p === "before") {
     hasRenderedStatus = true;
@@ -464,10 +485,13 @@ function render() {
   const { places, rows } = splitPodium(ranked, p);
   podium.hidden = !places.length;
   renderContributors(podium, places.map(place).join(""));
+  meNote.textContent = meNoteText(ranked);
+  meJump.hidden = findMe(ranked, me) === -1;
 
   if (!ranked.length) {
     pager.hidden = true;
     searchWrap.hidden = true;
+    meBar.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
@@ -482,7 +506,14 @@ function render() {
         ? "Matches are shown on the podium."
         : `No contributors matching "${query}".`,
     );
+    scrollToMe();
     return;
+  }
+
+  const meIndex = findMe(filtered, me);
+  if (pendingScroll && meIndex !== -1) {
+    page = pageOf(meIndex, PAGE_SIZE);
+    syncPageUrl(page);
   }
 
   const sliced = paginateBoard(filtered, page, PAGE_SIZE);
@@ -495,6 +526,34 @@ function render() {
   tableWrap.hidden = !rows.length;
   renderContributors(rowsEl, sliced.items.map(row).join(""));
   renderPager(sliced.page, sliced.totalPages);
+  scrollToMe();
+}
+
+function meNoteText(ranked) {
+  if (!me) return "";
+  const mine = ranked[findMe(ranked, me)];
+  if (mine) {
+    return mine.rank
+      ? `You're #${mine.rank} on this board.`
+      : "You're on the board. Your first merged PR gets you a rank.";
+  }
+  if (board === "first" && findMe(snapshot.contributors, me) !== -1) {
+    return "You're on the Overall board. This one is only for 1st years.";
+  }
+  return `We couldn't find "${me}" on the leaderboard yet. Check the spelling, or look again after you've registered for MergeFest.`;
+}
+
+function scrollToMe() {
+  if (!pendingScroll) return;
+  const mine = document.querySelector(".board tr.me, .podium li.me");
+  if (mine) {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    mine.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    pendingScroll = false;
+  } else if (!fromCache) {
+    // fresh data and still not there: don't jump later when the page refreshes
+    pendingScroll = false;
+  }
 }
 
 function renderContributors(container, html) {
@@ -586,6 +645,30 @@ const syncSearchPlaceholder = () => {
 };
 syncSearchPlaceholder();
 isMobile.addEventListener("change", syncSearchPlaceholder);
+
+meSave.addEventListener("click", () => {
+  me = saveMe(searchInput.value);
+  if (!me) return;
+  // the search could hide your row, so saving yourself clears it
+  searchInput.value = "";
+  pendingScroll = true;
+  page = 1;
+  syncPageUrl(1);
+  render();
+});
+
+meJump.addEventListener("click", () => {
+  searchInput.value = "";
+  pendingScroll = true;
+  render();
+});
+
+meClear.addEventListener("click", () => {
+  me = saveMe("");
+  pendingScroll = false;
+  render();
+  searchInput.focus();
+});
 
 searchInput.addEventListener("input", () => {
   page = 1;
