@@ -186,7 +186,10 @@ function phoneDetails(c) {
       ${c.solved[tier]}<span class="sr-only"> ${tier}</span>
     </span>`,
   );
-  return `<div class="phone-details"><span>${yearLabel(c)} year</span>${solved.join("")}</div>`;
+  return `<div class="phone-details">
+    <span><span aria-hidden="true">${c.year}Y</span><span class="sr-only">${yearLabel(c)} year</span></span>
+    ${solved.join("")}
+  </div>`;
 }
 
 function row(c) {
