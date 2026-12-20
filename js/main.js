@@ -10,7 +10,17 @@ import {
   readCachedStandings,
   writeCachedStandings,
 } from "./data.js";
-import { findMe, floatLabels, pageOf, readMe, sameHandle, saveMe, toggleMe } from "./me.js";
+import {
+  findMe,
+  floatLabels,
+  pageOf,
+  rankLine,
+  readMe,
+  sameHandle,
+  saveMe,
+  shouldJumpToMyPage,
+  toggleMe,
+} from "./me.js";
 import { findContributorProfile, parseProfileRoute, profileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { setupShare } from "./share.js";
@@ -82,6 +92,8 @@ let enteredFromBoard = false;
 let me = readMe();
 // scroll to your row on the next render that can show it
 let pendingScroll = Boolean(me);
+// true when the floating button asked for it, as opposed to opening the page
+let tappedJump = false;
 // The contributor whose profile was opened from the board, to put focus back
 // on their link when going back.
 let returnToHandle = null;
@@ -522,7 +534,8 @@ function renderPage() {
   }
 
   const meIndex = findMe(filtered, me);
-  if (pendingScroll && meIndex !== -1) {
+  const urlHasPage = new URLSearchParams(location.search).has("page");
+  if (pendingScroll && meIndex !== -1 && shouldJumpToMyPage({ tapped: tappedJump, urlHasPage })) {
     page = pageOf(meIndex, PAGE_SIZE);
     syncPageUrl(page);
   }
@@ -544,9 +557,7 @@ function meNoteText(ranked) {
   if (!me) return "";
   const mine = ranked[findMe(ranked, me)];
   if (mine) {
-    return mine.rank
-      ? `You're ${mine.rank} on this board.`
-      : "You're on the board. Your first merged PR gets you a rank.";
+    return rankLine(mine.rank);
   }
   if (board === "first" && findMe(snapshot.contributors, me) !== -1) {
     return "You're on the Overall board. This one is only for 1st years.";
@@ -639,10 +650,14 @@ function scrollToMe() {
   if (mine) {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     mine.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    // after the button, keep keyboard focus where the person went, as going back from a profile does
+    if (tappedJump) mine.querySelector('a[href^="#/u/"]')?.focus({ preventScroll: true });
     pendingScroll = false;
+    tappedJump = false;
   } else if (!fromCache) {
     // fresh data and still not there: don't jump later when the page refreshes
     pendingScroll = false;
+    tappedJump = false;
   }
 }
 
@@ -738,12 +753,14 @@ isMobile.addEventListener("change", syncSearchPlaceholder);
 
 meFloat.addEventListener("click", () => {
   pendingScroll = true;
+  tappedJump = true;
   render();
 });
 
 meClear.addEventListener("click", () => {
   me = saveMe("");
   pendingScroll = false;
+  tappedJump = false;
   render();
   searchInput.focus();
 });

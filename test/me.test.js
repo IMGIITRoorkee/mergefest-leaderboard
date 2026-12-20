@@ -6,9 +6,11 @@ import {
   ME_KEY,
   normalizeHandle,
   pageOf,
+  rankLine,
   readMe,
   sameHandle,
   saveMe,
+  shouldJumpToMyPage,
   toggleMe,
 } from "../js/me.js";
 import { findContributorProfile } from "../js/profile.js";
@@ -125,4 +127,22 @@ test("the floating button handles someone with no rank yet", () => {
     text: "You · no rank yet",
     label: "Jump to your row, no rank yet",
   });
+});
+
+test("the rank line says #86 on this board", () => {
+  assert.equal(rankLine(86), "You're #86 on this board.");
+  assert.equal(rankLine(null), "You're on the board. Your first merged PR gets you a rank.");
+});
+
+test("opening the page keeps the page the link names", () => {
+  assert.equal(shouldJumpToMyPage({ tapped: false, urlHasPage: true }), false);
+});
+
+test("opening the page with no page in the link goes to your page", () => {
+  assert.equal(shouldJumpToMyPage({ tapped: false, urlHasPage: false }), true);
+});
+
+test("tapping the floating button always goes to your page", () => {
+  assert.equal(shouldJumpToMyPage({ tapped: true, urlHasPage: true }), true);
+  assert.equal(shouldJumpToMyPage({ tapped: true, urlHasPage: false }), true);
 });

@@ -70,3 +70,16 @@ export function floatLabels(rank, direction) {
   const arrow = direction === "up" ? "↑" : "↓";
   return { text: `You · #${rank} ${arrow}`, label: `Jump to your row, rank ${rank}` };
 }
+
+// The rank line under the search box.
+export function rankLine(rank) {
+  return rank
+    ? `You're #${rank} on this board.`
+    : "You're on the board. Your first merged PR gets you a rank.";
+}
+
+// Opening the page on your own row is a convenience: if the link already names a page
+// (?page=3), that page stays. Tapping the floating button is a request, so it always jumps.
+export function shouldJumpToMyPage({ tapped, urlHasPage }) {
+  return Boolean(tapped) || !urlHasPage;
+}
