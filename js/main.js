@@ -8,7 +8,7 @@ import {
   readCachedStandings,
   writeCachedStandings,
 } from "./data.js";
-import { findMe, pageOf, readMe, sameHandle, saveMe } from "./me.js";
+import { findMe, floatLabels, pageOf, readMe, sameHandle, saveMe, toggleMe } from "./me.js";
 import { findContributorProfile, parseProfileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { setupShare } from "./share.js";
@@ -34,11 +34,11 @@ const note = $("note");
 const pager = $("pager");
 const countdownText = $("countdownText");
 const profileEl = $("profile");
+const meHint = $("meHint");
 const meBar = $("meBar");
-const meSave = $("meSave");
-const meJump = $("meJump");
 const meClear = $("meClear");
 const meNote = $("meNote");
+const meFloat = $("meFloat");
 
 const source = pickSource(location.hostname, location.search);
 const storageKey = cacheKey(source);
@@ -223,6 +223,7 @@ function renderProfile(handle) {
 
   document.title = `${person.handle} · MergeFest 2026`;
   const escapedHandle = escape(person.handle);
+  const isMe = sameHandle(person.handle, me);
   const githubUrl = `https://github.com/${encodeURIComponent(person.handle)}`;
   const avatar = source.mock
     ? `<span class="avatar avatar-lg" aria-hidden="true">${escape(initial(person.handle))}</span>`
@@ -264,7 +265,10 @@ function renderProfile(handle) {
           <h2 class="profile-handle">${escapedHandle}</h2>
           <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
         </div>
-        ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
+        <div class="profile-actions">
+          ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
+          <button type="button" class="me-toggle" data-me="${escapedHandle}"${isMe ? ' aria-pressed="true"' : ""}>${isMe ? "Not me" : "This is me"}</button>
+        </div>
       </div>
       <dl class="profile-stats" aria-label="Contributor stats">
         ${rankItems.join("")}
@@ -388,6 +392,11 @@ function renderStatus(p) {
 }
 
 function render() {
+  renderPage();
+  updateMeUi();
+}
+
+function renderPage() {
   const p = phase();
   const profileHandle = parseProfileRoute(location.hash);
   const isProfile = profileHandle !== null;
@@ -396,9 +405,6 @@ function render() {
   totals.hidden = p === "before" || !snapshot || isProfile;
   tabs.hidden = p === "before" || isProfile;
   searchWrap.hidden = p === "before" || isProfile;
-  meBar.hidden = p === "before" || isProfile || !snapshot || !me;
-  const typed = searchInput.value.trim();
-  meSave.hidden = p === "before" || isProfile || !snapshot || !typed || sameHandle(typed, me);
 
   if (p === "before") {
     hasRenderedStatus = true;
@@ -456,13 +462,10 @@ function render() {
   const { places, rows } = splitPodium(ranked, p);
   podium.hidden = !places.length;
   renderContributors(podium, places.map(place).join(""));
-  meNote.textContent = meNoteText(ranked);
-  meJump.hidden = findMe(ranked, me) === -1;
 
   if (!ranked.length) {
     pager.hidden = true;
     searchWrap.hidden = true;
-    meBar.hidden = true;
     showMessage("No one on this board yet.");
     return;
   }
@@ -505,7 +508,7 @@ function meNoteText(ranked) {
   const mine = ranked[findMe(ranked, me)];
   if (mine) {
     return mine.rank
-      ? `You're #${mine.rank} on this board.`
+      ? `You're ${mine.rank} on this board.`
       : "You're on the board. Your first merged PR gets you a rank.";
   }
   if (board === "first" && findMe(snapshot.contributors, me) !== -1) {
@@ -513,6 +516,85 @@ function meNoteText(ranked) {
   }
   return `We couldn't find "${me}" on the leaderboard yet. Check the spelling, or look again after you've registered for MergeFest.`;
 }
+
+// Everything about "me" that sits outside the table: the hint, the rank line and the floating
+// button. It reads the board again so it also works on the paths that return early.
+let meObserver = null;
+let meWatched = null; // { rank, el } while the button follows a row on this page
+
+function updateMeUi() {
+  meObserver?.disconnect();
+  meObserver = null;
+  meWatched = null;
+  const onBoard = phase() !== "before" && snapshot && parseProfileRoute(location.hash) === null;
+  const ranked = onBoard ? rankBoard(snapshot.contributors, board) : [];
+  meHint.hidden = !onBoard || searchWrap.hidden || Boolean(me);
+  meBar.hidden = !onBoard || !me;
+  if (onBoard && me) meNote.textContent = meNoteText(ranked);
+  updateMeFloat(onBoard ? ranked : []);
+}
+
+// Only while your row is off screen, and never while searching.
+function updateMeFloat(ranked) {
+  const index = me ? findMe(ranked, me) : -1;
+  document.body.classList.remove("has-me-float");
+  if (index === -1 || searchInput.value.trim() || !ranked.length) {
+    meFloat.hidden = true;
+    return;
+  }
+  const mine = ranked[index];
+  const show = (direction) => {
+    const { text, label } = floatLabels(mine.rank, direction);
+    meFloat.textContent = text;
+    meFloat.setAttribute("aria-label", label);
+    meFloat.hidden = false;
+    document.body.classList.add("has-me-float");
+  };
+
+  const el = document.querySelector(".board tr.me, .podium li.me");
+  if (!el) {
+    // you're on another page of the table
+    const { rows } = splitPodium(ranked, phase());
+    show(pageOf(findMe(rows, me), PAGE_SIZE) > page ? "down" : "up");
+    return;
+  }
+  meFloat.hidden = true;
+  meWatched = { rank: mine.rank, el };
+  const bar = document.querySelector(".bar")?.offsetHeight ?? 0;
+  meObserver = new IntersectionObserver(
+    ([entry]) => {
+      if (entry.isIntersecting) {
+        meFloat.hidden = true;
+        document.body.classList.remove("has-me-float");
+      } else {
+        show(entry.boundingClientRect.top > 0 ? "down" : "up");
+      }
+    },
+    { rootMargin: `-${bar}px 0px 0px 0px` },
+  );
+  meObserver.observe(el);
+}
+
+// Scrolling from one side of your row to the other flips the arrow, with no IntersectionObserver
+// event, because the row stays off screen the whole time.
+let arrowFrame = 0;
+window.addEventListener(
+  "scroll",
+  () => {
+    if (!meWatched || meFloat.hidden || arrowFrame) return;
+    arrowFrame = requestAnimationFrame(() => {
+      arrowFrame = 0;
+      if (!meWatched || meFloat.hidden) return;
+      const { text, label } = floatLabels(
+        meWatched.rank,
+        meWatched.el.getBoundingClientRect().top > 0 ? "down" : "up",
+      );
+      meFloat.textContent = text;
+      meFloat.setAttribute("aria-label", label);
+    });
+  },
+  { passive: true },
+);
 
 function scrollToMe() {
   if (!pendingScroll) return;
@@ -602,19 +684,7 @@ const syncSearchPlaceholder = () => {
 syncSearchPlaceholder();
 isMobile.addEventListener("change", syncSearchPlaceholder);
 
-meSave.addEventListener("click", () => {
-  me = saveMe(searchInput.value);
-  if (!me) return;
-  // the search could hide your row, so saving yourself clears it
-  searchInput.value = "";
-  pendingScroll = true;
-  page = 1;
-  syncPageUrl(1);
-  render();
-});
-
-meJump.addEventListener("click", () => {
-  searchInput.value = "";
+meFloat.addEventListener("click", () => {
   pendingScroll = true;
   render();
 });
@@ -693,6 +763,17 @@ document.addEventListener("click", (e) => {
 profileEl.addEventListener("click", (e) => {
   const button = e.target.closest("[data-share]");
   if (button) openShare(button.dataset.share);
+
+  const toggle = e.target.closest("[data-me]");
+  if (toggle) {
+    me = toggleMe(me, toggle.dataset.me);
+    // back on the board, find the row and scroll to it
+    pendingScroll = Boolean(me);
+    // a leftover search would hide the other rows and the button
+    if (me) searchInput.value = "";
+    renderProfile(parseProfileRoute(location.hash));
+    profileEl.querySelector("[data-me]")?.focus();
+  }
 });
 
 window.addEventListener("hashchange", () => {
@@ -700,10 +781,12 @@ window.addEventListener("hashchange", () => {
   if (!wasProfile && isProfile) {
     enteredFromBoard = true;
   }
+  const goingToMe = pendingScroll && !isProfile;
   render();
   if (wasProfile && !isProfile) {
     enteredFromBoard = false;
-    window.scrollTo({ top: boardScrollY });
+    // a row to scroll to wins over where you were
+    if (!goingToMe) window.scrollTo({ top: boardScrollY });
   } else {
     window.scrollTo({ top: 0 });
   }

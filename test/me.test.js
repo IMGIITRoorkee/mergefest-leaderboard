@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findMe, ME_KEY, normalizeHandle, pageOf, readMe, saveMe, sameHandle } from "../js/me.js";
+import {
+  findMe,
+  floatLabels,
+  ME_KEY,
+  normalizeHandle,
+  pageOf,
+  readMe,
+  sameHandle,
+  saveMe,
+  toggleMe,
+} from "../js/me.js";
+import { findContributorProfile } from "../js/profile.js";
 
 function memoryStorage() {
   const data = new Map();
@@ -65,4 +76,53 @@ test("storage errors don't break anything", () => {
   assert.equal(readMe(broken), "");
   assert.equal(saveMe("riya_k", broken), "riya_k");
   assert.equal(readMe(null), "");
+});
+
+const snapshot = {
+  contributors: [
+    { handle: "riya_k", year: 1, points: 30, solved: { easy: 0, medium: 1, hard: 0 } },
+    { handle: "Tara_2y", year: 2, points: 0, solved: { easy: 0, medium: 0, hard: 0 } },
+  ],
+  events: [],
+};
+
+test("This is me on a profile saves that handle", () => {
+  const storage = memoryStorage();
+  const profile = findContributorProfile(snapshot, "TARA_2Y");
+  assert.equal(toggleMe(readMe(storage), profile.handle, storage), "Tara_2y");
+  assert.equal(readMe(storage), "Tara_2y");
+});
+
+test("Not me on your own profile clears it, whatever the case", () => {
+  const storage = memoryStorage();
+  saveMe("tara_2y", storage);
+  assert.equal(toggleMe(readMe(storage), "Tara_2y", storage), "");
+  assert.equal(storage.getItem(ME_KEY), null);
+});
+
+test("This is me on someone else's profile switches to them", () => {
+  const storage = memoryStorage();
+  saveMe("tara_2y", storage);
+  assert.equal(toggleMe(readMe(storage), "riya_k", storage), "riya_k");
+  assert.equal(readMe(storage), "riya_k");
+});
+
+test("only a real contributor has a profile, so only a real handle can be saved", () => {
+  assert.equal(findContributorProfile(snapshot, "ghost_user"), null);
+  assert.equal(findContributorProfile(snapshot, ""), null);
+});
+
+test("the floating button says your rank and which way your row is", () => {
+  assert.deepEqual(floatLabels(26, "down"), {
+    text: "You · #26 ↓",
+    label: "Jump to your row, rank 26",
+  });
+  assert.equal(floatLabels(3, "up").text, "You · #3 ↑");
+});
+
+test("the floating button handles someone with no rank yet", () => {
+  assert.deepEqual(floatLabels(null, "down"), {
+    text: "You · no rank yet",
+    label: "Jump to your row, no rank yet",
+  });
 });

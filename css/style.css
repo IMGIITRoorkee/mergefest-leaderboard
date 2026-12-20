@@ -396,19 +396,35 @@ p {
     monospace;
 }
 
-/* One box: search, and save yourself from it */
-.search-row {
+/* Saving yourself: a hint, the rank line, and the floating jump button */
+.me-hint {
+  margin: -6px 0 18px;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.me-hint b {
+  color: var(--ink);
+}
+
+.me-bar {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: -6px 0 18px;
 }
 
-.search-row .search-input {
-  flex: 1 1 auto;
-  min-width: 0;
+.me-note {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--mute);
+  font-size: 14px;
 }
 
-.me-save,
-.me-actions button {
+.me-bar button,
+.me-toggle,
+.me-float {
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--line2);
@@ -422,31 +438,37 @@ p {
   cursor: pointer;
 }
 
-.me-save {
-  flex: none;
+.me-toggle {
   border-color: var(--me);
   background: var(--me);
   color: var(--bg);
 }
 
-.me-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin-bottom: 18px;
+.me-toggle[aria-pressed="true"] {
+  background: transparent;
+  color: var(--me);
 }
 
-.me-note {
-  flex: 1 1 220px;
-  margin: 0;
-  color: var(--mute);
-  font-size: 14px;
+.me-float {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 0 20px;
+  border-color: var(--me);
+  background: var(--me);
+  color: var(--bg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
-.me-actions {
-  display: flex;
-  gap: 8px;
+.me-float[hidden] {
+  display: none;
+}
+
+/* room under the page so the button never covers the pager or the last row */
+body.has-me-float {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
 }
 
 .you-tag {
@@ -940,7 +962,9 @@ p {
   .totals,
   .tabs,
   .search-wrap,
+  .me-hint,
   .me-bar,
+  .me-float,
   .share-open,
   .countdown,
   .pager,
@@ -1073,14 +1097,21 @@ p {
 }
 
 /* Sits at the right of the name, and drops below it when there's no room */
-.profile-identity .share-open {
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-left: auto;
 }
 
 @media (max-width: 600px) {
-  .profile-identity .share-open {
+  .profile-actions {
     width: 100%;
     margin-left: 0;
+  }
+
+  .profile-actions > * {
+    flex: 1;
   }
 }
 

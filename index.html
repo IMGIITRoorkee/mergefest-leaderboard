@@ -118,26 +118,23 @@
         </div>
         <ol class="podium" id="podium" aria-label="Top contributors" hidden></ol>
         <div class="search-wrap" id="searchWrap" hidden>
-          <div class="search-row">
-            <input
-              type="search"
-              id="search"
-              class="search-input"
-              placeholder="Search by handle"
-              aria-label="Search by handle"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-            />
-            <button type="button" id="meSave" class="me-save" hidden>This is me</button>
-          </div>
+          <input
+            type="search"
+            id="search"
+            class="search-input"
+            placeholder="Search by handle"
+            aria-label="Search by handle"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
         </div>
+        <p class="me-hint" id="meHint" hidden>
+          Open your profile and tap <b>This is me</b> to always see your rank.
+        </p>
         <div class="me-bar" id="meBar" hidden>
           <p class="me-note" id="meNote" role="status" aria-live="polite"></p>
-          <div class="me-actions">
-            <button type="button" id="meJump" hidden>Jump to me</button>
-            <button type="button" id="meClear">Clear</button>
-          </div>
+          <button type="button" id="meClear">Clear</button>
         </div>
 
         <div
@@ -181,6 +178,8 @@
         </p>
       </div>
     </main>
+
+    <button type="button" class="me-float" id="meFloat" hidden></button>
 
     <dialog class="share" id="shareDialog" aria-labelledby="shareTitle">
       <form method="dialog">

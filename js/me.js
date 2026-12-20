@@ -54,3 +54,19 @@ export function saveMe(handle, storage = defaultStorage()) {
   }
   return value;
 }
+
+// "This is me" lives on a profile, so the handle always belongs to a real contributor.
+// Pressing it on your own profile ("Not me") clears it; on anyone else's it switches to them.
+export function toggleMe(current, profileHandle, storage = defaultStorage()) {
+  return saveMe(sameHandle(current, profileHandle) ? "" : profileHandle, storage);
+}
+
+// The floating button: what it says, and what a screen reader says instead.
+// `direction` is "down" when your row is below the screen and "up" when it's above.
+export function floatLabels(rank, direction) {
+  if (!rank) {
+    return { text: "You · no rank yet", label: "Jump to your row, no rank yet" };
+  }
+  const arrow = direction === "up" ? "↑" : "↓";
+  return { text: `You · #${rank} ${arrow}`, label: `Jump to your row, rank ${rank}` };
+}
