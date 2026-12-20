@@ -1,5 +1,7 @@
+import { boardFromHash, hashForBoard } from "./board.js";
 import { config } from "./config.js";
 import {
+  awaitingFinal,
   cacheKey,
   isStale,
   loadStandings,
@@ -9,12 +11,12 @@ import {
   writeCachedStandings,
 } from "./data.js";
 import { findMe, floatLabels, pageOf, readMe, sameHandle, saveMe, toggleMe } from "./me.js";
-import { findContributorProfile, parseProfileRoute } from "./profile.js";
+import { findContributorProfile, parseProfileRoute, profileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { setupShare } from "./share.js";
-import { formatDateTime, formatUpdated } from "./time.js";
+import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
-import { phaseTitle } from "./title.js";
+import { phaseLabel, phaseTitle } from "./title.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -22,12 +24,24 @@ const statusAnnouncement = $("statusAnnouncement");
 const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
+const endCountdown = $("endCountdown");
 const totals = $("totals");
 const tabs = $("tabs");
 const podium = $("podium");
 const searchWrap = $("searchWrap");
 const searchInput = $("search");
 const tableWrap = $("tableWrap");
+const skipToStandings = $("skipToStandings");
+const leaderboardHeading = $("leaderboardHeading");
+
+skipToStandings.addEventListener("click", (event) => {
+  event.preventDefault();
+
+  const target = tableWrap.hidden ? leaderboardHeading : tableWrap;
+
+  target.focus();
+  target.scrollIntoView({ block: "start" });
+});
 const rowsEl = $("rows");
 const message = $("message");
 const note = $("note");
@@ -43,18 +57,22 @@ const meFloat = $("meFloat");
 const source = pickSource(location.hostname, location.search);
 const storageKey = cacheKey(source);
 let snapshot = null;
+let refreshing = false;
 let fromCache = false;
 let error = "";
-let board = "all";
+let board = boardFromHash(location.hash);
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 const openShare = setupShare({
   mock: source.mock,
-  current: () =>
-    snapshot && {
+  current: () => {
+    if (!snapshot) return null;
+    const p = phase();
+    return {
       contributors: snapshot.contributors,
-      final: phase() === "over",
+      standingsLabel: p === "over" ? phaseLabel(p, source, snapshot) : null,
       generatedAt: snapshot.generatedAt,
-    },
+    };
+  },
 });
 let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
@@ -64,6 +82,9 @@ let enteredFromBoard = false;
 let me = readMe();
 // scroll to your row on the next render that can show it
 let pendingScroll = Boolean(me);
+// The contributor whose profile was opened from the board, to put focus back
+// on their link when going back.
+let returnToHandle = null;
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -91,6 +112,13 @@ function drawClock() {
   clock.innerHTML = parts
     .map(([n, unit]) => `<div><b>${String(n).padStart(2, "0")}</b><span>${unit}</span></div>`)
     .join("");
+}
+function drawEndCountdown() {
+  const end = new Date(config.end).getTime();
+  const now = Date.now();
+  const text = formatEndCountdown(end, now);
+  endCountdown.textContent = text;
+  endCountdown.hidden = phase() !== "live" || text === "";
 }
 
 function updateCountdownLabel() {
@@ -126,13 +154,18 @@ function initial(handle) {
   return handle.charAt(0).toUpperCase();
 }
 
+function solvedCell(value) {
+  return value === 0
+    ? '<span class="zero" aria-hidden="true">·</span><span class="sr-only">0</span>'
+    : value;
+}
 function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
-  const profileRoute = `#/u/${encodeURIComponent(c.handle)}`;
+  const route = profileRoute(c.handle);
   // mock handles aren't real accounts, so no avatars for them
   return source.mock
-    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${profileRoute}">${handle}</a>`
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${route}">${handle}</a>`
     : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
 }
 
@@ -172,9 +205,9 @@ function row(c) {
     <td class="num rank">${rankDisplay}</td>
     <td><div class="who">${contributor(c)}${youTag(c)}</div></td>
     <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
-    <td class="num">${c.solved.easy}</td>
-    <td class="num">${c.solved.medium}</td>
-    <td class="num">${c.solved.hard}</td>
+    <td class="num">${solvedCell(c.solved.easy)}</td>
+    <td class="num">${solvedCell(c.solved.medium)}</td>
+    <td class="num">${solvedCell(c.solved.hard)}</td>
     <td class="num points">${c.points}</td>
   </tr>`;
 }
@@ -262,7 +295,7 @@ function renderProfile(handle) {
       <div class="profile-identity">
         ${avatar}
         <div>
-          <h2 class="profile-handle">${escapedHandle}</h2>
+          <h2 class="profile-handle" tabindex="-1">${escapedHandle}</h2>
           <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
         </div>
         <div class="profile-actions">
@@ -286,6 +319,9 @@ function renderProfile(handle) {
 
 function syncPageUrl(nextPage) {
   const url = new URL(location.href);
+  // keep the board in the address so it can be copied; replaceState so tab
+  // switches don't add history entries. Profile routes keep their own hash.
+  if (parseProfileRoute(location.hash) === null) url.hash = hashForBoard(board);
   if (nextPage <= 1) {
     url.searchParams.delete("page");
   } else {
@@ -368,7 +404,7 @@ function renderStatus(p) {
       ? `From your last visit. ${error} Couldn't load fresh standings.`
       : "From your last visit. Refreshing.";
   } else {
-    const label = p === "over" ? "Final standings." : "Live.";
+    const label = `${phaseLabel(p, source, snapshot)}.`;
     visibleText = label;
     if (updated) visibleText += ` ${updated}.`;
     if (error) {
@@ -401,6 +437,10 @@ function renderPage() {
   const profileHandle = parseProfileRoute(location.hash);
   const isProfile = profileHandle !== null;
 
+  if (!isProfile || !snapshot || p === "before") {
+    document.title = phaseTitle(p, source, snapshot);
+  }
+
   countdown.hidden = p !== "before";
   totals.hidden = p === "before" || !snapshot || isProfile;
   tabs.hidden = p === "before" || isProfile;
@@ -409,7 +449,6 @@ function renderPage() {
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
-    document.title = phaseTitle(p);
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
     podium.hidden = true;
@@ -420,7 +459,6 @@ function renderPage() {
     return;
   }
   if (!snapshot) {
-    document.title = phaseTitle(p);
     podium.hidden = true;
     pager.hidden = true;
     searchWrap.hidden = true;
@@ -450,7 +488,6 @@ function renderPage() {
     return;
   }
 
-  document.title = phaseTitle(p);
   profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
@@ -615,9 +652,12 @@ function renderContributors(container, html) {
 }
 
 async function refresh() {
-  if (phase() === "before") return render();
+  if (refreshing) return;
+  const p = phase();
+  if (p === "before") return render();
+  refreshing = true;
   try {
-    const fresh = await loadStandings(source, phase());
+    const fresh = await loadStandings(source, p);
     snapshot = fresh;
     fromCache = false;
     error = "";
@@ -625,28 +665,40 @@ async function refresh() {
   } catch (e) {
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
+  } finally {
+    refreshing = false;
   }
   render();
 }
 
 const tabButtons = [...tabs.querySelectorAll("button")];
 
-function selectTab(button) {
+function showTab(button) {
   board = button.dataset.board;
-  page = 1;
-  syncPageUrl(1);
   tabButtons.forEach((b) => {
     const selected = b === button;
     b.setAttribute("aria-selected", String(selected));
     b.tabIndex = selected ? 0 : -1;
   });
   tableWrap.setAttribute("aria-labelledby", button.id);
+}
+
+function selectTab(button) {
+  showTab(button);
+  page = 1;
+  syncPageUrl(1);
   render();
 }
 
 tabButtons.forEach((button) => {
   button.addEventListener("click", () => selectTab(button));
 });
+
+function tabFor(name) {
+  return tabButtons.find((b) => b.dataset.board === name) ?? tabButtons[0];
+}
+
+showTab(tabFor(board));
 
 tabs.addEventListener("keydown", (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -725,6 +777,7 @@ document.addEventListener("keydown", (e) => {
 let lastPhase = phase();
 setInterval(() => {
   if (phase() === "before") drawClock();
+  drawEndCountdown();
   if (phase() !== lastPhase) {
     lastPhase = phase();
     refresh();
@@ -740,7 +793,8 @@ setInterval(() => {
 }, 60_000);
 
 setInterval(() => {
-  if (phase() === "live" && !source.mock) refresh();
+  const p = phase();
+  if ((p === "live" && !source.mock) || awaitingFinal(source, p, snapshot)) refresh();
 }, config.refreshMs);
 
 document.addEventListener("click", (e) => {
@@ -749,7 +803,7 @@ document.addEventListener("click", (e) => {
     if (enteredFromBoard) {
       history.back();
     } else {
-      location.hash = "";
+      location.hash = hashForBoard(board);
     }
     return;
   }
@@ -757,6 +811,7 @@ document.addEventListener("click", (e) => {
   if (link && !wasProfile) {
     boardScrollY = window.scrollY;
     enteredFromBoard = true;
+    returnToHandle = parseProfileRoute(link.getAttribute("href"));
   }
 });
 
@@ -778,6 +833,11 @@ profileEl.addEventListener("click", (e) => {
 
 window.addEventListener("hashchange", () => {
   const isProfile = parseProfileRoute(location.hash) !== null;
+  if (!isProfile && boardFromHash(location.hash) !== board) {
+    showTab(tabFor(boardFromHash(location.hash)));
+    page = 1;
+    syncPageUrl(1);
+  }
   if (!wasProfile && isProfile) {
     enteredFromBoard = true;
   }
@@ -787,11 +847,34 @@ window.addEventListener("hashchange", () => {
     enteredFromBoard = false;
     // a row to scroll to wins over where you were
     if (!goingToMe) window.scrollTo({ top: boardScrollY });
+    focusBoardLink(returnToHandle);
+    returnToHandle = null;
   } else {
     window.scrollTo({ top: 0 });
+    if (isProfile) focusProfile();
   }
   wasProfile = isProfile;
 });
+
+// Without these, focus falls back to <body> on every move between the board
+// and a profile, so keyboard users start again from the top and screen readers
+// don't announce the new page.
+function focusProfile() {
+  const target =
+    profileEl.querySelector(".profile-handle") ?? profileEl.querySelector(".back-link");
+  target?.focus({ preventScroll: true });
+}
+
+/** Focuses the contributor's link on the board, or the board's heading if it's gone. */
+function focusBoardLink(handle) {
+  const link = [...document.querySelectorAll('a[href^="#/u/"]')].find(
+    (a) =>
+      !profileEl.contains(a) &&
+      a.getClientRects().length > 0 &&
+      parseProfileRoute(a.getAttribute("href")) === handle,
+  );
+  (link ?? leaderboardHeading).focus({ preventScroll: true });
+}
 
 if (phase() !== "before") {
   const cached = readCachedStandings(storageKey);
@@ -803,6 +886,7 @@ if (phase() !== "before") {
 }
 
 drawClock();
+drawEndCountdown();
 
 if (phase() === "before") {
   updateCountdownLabel();

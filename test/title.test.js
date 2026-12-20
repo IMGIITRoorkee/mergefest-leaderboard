@@ -7,11 +7,16 @@ import { phaseAt } from "../js/data.js";
 test("tab title reflects which phase the sprint is in", () => {
   assert.equal(phaseTitle("before"), "Starts soon · Leaderboard");
   assert.equal(phaseTitle("live"), "Live · Leaderboard");
-  assert.equal(phaseTitle("over"), "Final standings · Leaderboard");
+  assert.equal(phaseTitle("over", { mock: true }, {}), "Final standings · Leaderboard");
 });
 
-test("the title changes once the sprint ends", () => {
+test("the tab stays provisional after the sprint until the official snapshot arrives", () => {
   const end = new Date(config.end).getTime();
+  const source = { mock: false };
+  const over = phaseAt(end + 1);
   assert.equal(phaseTitle(phaseAt(end)), "Live · Leaderboard");
-  assert.equal(phaseTitle(phaseAt(end + 1)), "Final standings · Leaderboard");
+  for (const snapshot of [null, {}, { final: false }, { final: "true" }]) {
+    assert.equal(phaseTitle(over, source, snapshot), "Provisional standings · Leaderboard");
+  }
+  assert.equal(phaseTitle(over, source, { final: true }), "Final standings · Leaderboard");
 });

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { filterByHandle, paginateBoard, rankBoard, splitPodium } from "../js/rank.js";
 
 const person = (handle, year, points, lastPointsAt = null) => ({
@@ -82,6 +83,80 @@ test("search matches part of a handle regardless of case and keeps ranks", () =>
   );
   assert.equal(filterByHandle(ranked, "").length, 3);
   assert.deepEqual(filterByHandle(ranked, "nobody"), []);
+});
+
+test("search ignores punctuation on both sides and prefers exact matches in board order", () => {
+  const rows = [
+    { handle: "kavya_x", rank: 1 },
+    { handle: "Kavya_W", rank: 2 },
+    { handle: "prefix-kavyaw-suffix", rank: 3 },
+  ];
+  assert.deepEqual(filterByHandle(rows, " KAV-YA_W "), rows.slice(1));
+  assert.equal(filterByHandle(rows, " _-- "), rows);
+  assert.equal(filterByHandle(rows, null), rows);
+});
+
+test("search forgives each kind of typo within part of a handle", () => {
+  const kavya = { handle: "prefix_kavya_w_suffix", rank: 12 };
+  for (const query of ["kavxa", "kavw", "kavvya"]) {
+    assert.deepEqual(filterByHandle([kavya], query), [kavya], query);
+  }
+  const rohan = { handle: "prefix_rohan_b_suffix", rank: 17 };
+  assert.deepEqual(filterByHandle([rohan], "rohna"), [rohan]);
+});
+
+test("search applies typo limits at normalized query length boundaries", () => {
+  const rows = [{ handle: "abcdefghij", rank: 1 }];
+  for (const query of ["x", "ax", "abx", "abxy", "abcdeXY", "a-b_X"]) {
+    assert.deepEqual(filterByHandle(rows, query), [], query);
+  }
+  for (const query of ["abcX", "abcdefX", "abcdefXY"]) {
+    assert.deepEqual(filterByHandle(rows, query), rows, query);
+  }
+  assert.deepEqual(filterByHandle(rows, "abcdeXYZ"), []);
+  assert.deepEqual(filterByHandle(rows, "abc"), rows);
+});
+
+test("fuzzy search sorts by edit count, keeps ties stable, and preserves rows and ranks", () => {
+  const rows = [
+    { handle: "abcdxxgh", rank: 1 },
+    { handle: "abcxefgh", rank: 2 },
+    { handle: "abcdyfgh", rank: null },
+  ];
+  const original = structuredClone(rows);
+  const result = filterByHandle(rows, "abcdefgh");
+  assert.deepEqual(result, [rows[1], rows[2], rows[0]]);
+  assert.equal(result[0], rows[1]);
+  assert.equal(result[1].rank, null);
+  assert.deepEqual(rows, original);
+  assert.deepEqual(filterByHandle([], "abcdefgh"), []);
+});
+
+test("example searches and nonsense work on both boards with their original ranks", () => {
+  const { contributors } = JSON.parse(
+    readFileSync(new URL("../mock/snapshot.json", import.meta.url)),
+  );
+  for (const board of ["all", "first"]) {
+    const rows = rankBoard(contributors, board);
+    for (const [query, handle] of [
+      ["kavyaw", "kavya_w"],
+      ["rohna", "rohan_b"],
+      ["kavxa", "kavya_w"],
+      ["kavw", "kavya_w"],
+      ["kavvya", "kavya_w"],
+      ["aditxa", "aditya_l"],
+    ]) {
+      const original = rows.find((row) => row.handle === handle);
+      assert.deepEqual(filterByHandle(rows, query), [original], `${board}: ${query}`);
+      assert.equal(filterByHandle(rows, query)[0], original);
+    }
+    assert.deepEqual(filterByHandle(rows, "zzqx"), []);
+    assert.deepEqual(filterByHandle(rows, "rox"), []);
+    for (const query of ["a", "ri", "ya", "rohan", "kavya", "2y"]) {
+      const previousResults = rows.filter((row) => row.handle.toLowerCase().includes(query));
+      assert.deepEqual(filterByHandle(rows, query), previousResults, `${board}: ${query}`);
+    }
+  }
 });
 
 test("search works on the 1st-year board and keeps unranked people unranked", () => {
