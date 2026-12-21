@@ -140,6 +140,13 @@ function showMessage(text) {
   message.textContent = text;
 }
 
+function showSkeleton() {
+  tableWrap.hidden = false;
+  message.hidden = true;
+  rowsEl.innerHTML = skeletonRow().repeat(5);
+  announceStatus("Loading the latest standings…");
+}
+
 // the data has no names, so the first letter of the handle stands in
 function initial(handle) {
   return handle.charAt(0).toUpperCase();
@@ -191,6 +198,35 @@ function row(c) {
     <td class="num">${solvedCell(c.solved.medium)}</td>
     <td class="num">${solvedCell(c.solved.hard)}</td>
     <td class="num points">${c.points}</td>
+  </tr>`;
+}
+
+function skeletonRow() {
+  return `<tr class="skeleton-row" aria-hidden="true">
+    <td class="num rank">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td>
+      <div class="who">
+        <span class="skeleton skeleton-avatar"></span>
+        <span class="skeleton skeleton-name"></span>
+      </div>
+    </td>
+    <td class="num year">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num points">
+      <span class="skeleton skeleton-number"></span>
+    </td>
   </tr>`;
 }
 
@@ -439,7 +475,11 @@ function render() {
     status.textContent = error || "Loading the latest standings…";
     if (error) announceStatus(error);
     staleWarning.hidden = true;
-    showMessage(error ? "Couldn't load the standings." : "Loading…");
+    if (error) {
+      showMessage("Couldn't load the standings.");
+    } else {
+      showSkeleton();
+    }
     return;
   }
 
@@ -515,6 +555,10 @@ async function refresh() {
   const p = phase();
   if (p === "before") return render();
   refreshing = true;
+  if (!snapshot) {
+    error = "";
+    render();
+  }
   try {
     const fresh = await loadStandings(source, p);
     snapshot = fresh;
