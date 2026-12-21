@@ -203,6 +203,24 @@ function place(c) {
   </li>`;
 }
 
+function yearLabel(c) {
+  return c.year === 1 ? "1st" : "2nd";
+}
+
+// On phones the year, E, M and H columns are hidden, and this line under the handle has them instead.
+function phoneDetails(c) {
+  const solved = ["easy", "medium", "hard"].map(
+    (tier) => `<span class="solved-${tier}${c.solved[tier] ? "" : " zero"}">
+      <b aria-hidden="true">${tier[0].toUpperCase()}</b>
+      ${c.solved[tier]}<span class="sr-only"> ${tier}</span>
+    </span>`,
+  );
+  return `<div class="phone-details">
+    <span><span aria-hidden="true">${c.year}Y</span><span class="sr-only">${yearLabel(c)} year</span></span>
+    ${solved.join("")}
+  </div>`;
+}
+
 function row(c) {
   const achievement = podiumRanks[c.rank];
   const rankDisplay = `
@@ -215,11 +233,11 @@ function row(c) {
   const classes = [achievement?.className, mineClass(c)].filter(Boolean).join(" ");
   return `<tr class="${classes}">
     <td class="num rank">${rankDisplay}</td>
-    <td><div class="who">${contributor(c)}${youTag(c)}</div></td>
-    <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
-    <td class="num">${solvedCell(c.solved.easy)}</td>
-    <td class="num">${solvedCell(c.solved.medium)}</td>
-    <td class="num">${solvedCell(c.solved.hard)}</td>
+    <td><div class="who">${contributor(c)}${youTag(c)}</div>${phoneDetails(c)}</td>
+    <td class="num year">${yearLabel(c)}</td>
+    <td class="num solved">${solvedCell(c.solved.easy)}</td>
+    <td class="num solved">${solvedCell(c.solved.medium)}</td>
+    <td class="num solved">${solvedCell(c.solved.hard)}</td>
     <td class="num points">${c.points}</td>
   </tr>`;
 }

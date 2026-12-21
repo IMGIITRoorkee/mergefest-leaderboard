@@ -733,6 +733,26 @@ body.has-me-float {
   text-decoration: none;
 }
 
+.phone-details {
+  display: none;
+}
+
+.phone-details b {
+  font-weight: 600;
+}
+
+.solved-easy b {
+  color: var(--easy);
+}
+
+.solved-medium b {
+  color: var(--medium);
+}
+
+.solved-hard b {
+  color: var(--hard);
+}
+
 .who a:hover {
   text-decoration: underline;
 }
@@ -898,8 +918,18 @@ body.has-me-float {
 
   .board .who img,
   .board .who .avatar,
-  .board .year {
+  .board .year,
+  .board .solved {
     display: none;
+  }
+
+  .phone-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin-top: 2px;
+    color: var(--mute);
+    font-size: 13px;
   }
 
   .brand span {
