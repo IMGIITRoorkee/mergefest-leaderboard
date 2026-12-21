@@ -1,5 +1,5 @@
 // Same order the bot uses: points, then whoever reached them first, then handle.
-function compare(a, b) {
+export function compare(a, b) {
   if (b.points !== a.points) return b.points - a.points;
   if (a.lastPointsAt !== b.lastPointsAt) {
     if (!a.lastPointsAt) return 1;

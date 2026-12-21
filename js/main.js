@@ -22,6 +22,7 @@ import {
   toggleMe,
 } from "./me.js";
 import { findContributorProfile, parseProfileRoute, profileRoute } from "./profile.js";
+import { listRepositories, parseRepoRoute, rankRepoBoard, repoRoute } from "./repos.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { setupShare } from "./share.js";
 import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
@@ -58,6 +59,9 @@ const note = $("note");
 const pager = $("pager");
 const countdownText = $("countdownText");
 const profileEl = $("profile");
+const reposView = $("reposView");
+const navLeaderboard = $("navLeaderboard");
+const navRepos = $("navRepos");
 const meHint = $("meHint");
 const meBar = $("meBar");
 const meClear = $("meClear");
@@ -88,6 +92,8 @@ let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
 let boardScrollY = 0;
 let wasProfile = parseProfileRoute(location.hash) !== null;
+let repoBoard = "all";
+let repoSearch = "";
 let enteredFromBoard = false;
 let me = readMe();
 // scroll to your row on the next render that can show it
@@ -457,6 +463,108 @@ function renderStatus(p) {
   announceStatus(announcement);
 }
 
+function renderReposView(requestedRepo) {
+  const repos = listRepositories(snapshot);
+  if (!repos.length) {
+    document.title = "Repositories · MergeFest 2026";
+    reposView.innerHTML = '<p class="message">No merged pull requests across repositories yet.</p>';
+    return;
+  }
+
+  const selected =
+    repos.find((r) => r.repo.toLowerCase() === String(requestedRepo ?? "").toLowerCase()) ??
+    repos[0];
+
+  if (!requestedRepo || selected.repo !== requestedRepo) {
+    history.replaceState(null, "", repoRoute(selected.repo));
+  }
+
+  document.title = `${selected.repo} · MergeFest 2026`;
+  const repoUrl = ["https://github.com", "IMGIITRoorkee", encodeURIComponent(selected.repo)].join(
+    "/",
+  );
+  const ranked = rankRepoBoard(snapshot, selected.repo, repoBoard);
+  const filtered = filterByHandle(ranked, repoSearch);
+
+  const optionsHtml = repos
+    .map(
+      (r) =>
+        `<option value="${escape(r.repo)}"${r.repo === selected.repo ? " selected" : ""}>${escape(r.repo)} (${r.merged} PRs)</option>`,
+    )
+    .join("");
+
+  const pillsHtml = repos
+    .map(
+      (r) =>
+        `<a class="repo-pill" href="${repoRoute(r.repo)}"${r.repo === selected.repo ? ' aria-current="true"' : ""}>${escape(r.repo)}<span class="repo-pill-count">${r.merged}</span></a>`,
+    )
+    .join("");
+
+  const tableHtml = !ranked.length
+    ? `<p class="message">No ${repoBoard === "first" ? "1st-year " : ""}contributors with merged PRs in ${escape(selected.repo)} yet.</p>`
+    : !filtered.length
+      ? `<p class="message">No contributors matching "${escape(repoSearch.trim())}" in ${escape(selected.repo)}.</p>`
+      : `<div class="table-wrap">
+          <table class="board">
+            <thead>
+              <tr>
+                <th class="num">#</th>
+                <th>Contributor</th>
+                <th class="num year">Year</th>
+                <th class="num solved" title="Easy issues solved">E</th>
+                <th class="num solved" title="Medium issues solved">M</th>
+                <th class="num solved" title="Hard issues solved">H</th>
+                <th class="num">Points</th>
+              </tr>
+            </thead>
+            <tbody>${filtered.map(row).join("")}</tbody>
+          </table>
+        </div>`;
+
+  reposView.innerHTML = `
+    <div class="repos-header">
+      <div>
+        <h2 class="section-title" style="margin-bottom: 4px;">Standings by repository</h2>
+        <p class="profile-meta"><a href="${repoUrl}" target="_blank" rel="noopener noreferrer">IMGIITRoorkee/${escape(selected.repo)} ↗</a></p>
+      </div>
+      <div class="repos-select-wrap">
+        <label class="repos-select-label" for="repoSelect">Repository</label>
+        <select class="repos-select" id="repoSelect">${optionsHtml}</select>
+      </div>
+    </div>
+    <div class="repo-pills" aria-label="Repositories">${pillsHtml}</div>
+    <dl class="totals" aria-label="Repository totals">
+      <div><dt>Merged PRs</dt><dd>${selected.merged.toLocaleString("en-IN")}</dd></div>
+      <div><dt>Total points</dt><dd>${selected.points.toLocaleString("en-IN")}</dd></div>
+      <div><dt>Contributors</dt><dd>${selected.contributors.toLocaleString("en-IN")}</dd></div>
+      <div><dt>Easy PRs</dt><dd>${selected.easy.toLocaleString("en-IN")}</dd></div>
+      <div><dt>Medium PRs</dt><dd>${selected.medium.toLocaleString("en-IN")}</dd></div>
+      <div><dt>Hard PRs</dt><dd>${selected.hard.toLocaleString("en-IN")}</dd></div>
+    </dl>
+    <div class="repos-controls">
+      <div class="tabs" role="tablist" aria-label="Repository board">
+        <button type="button" role="tab" data-repo-board="all" aria-selected="${repoBoard === "all"}">Overall</button>
+        <button type="button" role="tab" data-repo-board="first" aria-selected="${repoBoard === "first"}">1st year</button>
+      </div>
+      <div class="search-wrap">
+        <input
+          type="search"
+          id="repoSearchInput"
+          class="search-input"
+          placeholder="${isMobile.matches ? "Search by handle" : "Search by handle (press /)"}"
+          aria-label="Search repository standings by handle"
+          value="${escape(repoSearch)}"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+      </div>
+    </div>
+    ${tableHtml}
+  `;
+  attachAvatarFallback(reposView);
+}
+
 function render() {
   renderPage();
   updateMeUi();
@@ -466,15 +574,27 @@ function renderPage() {
   const p = phase();
   const profileHandle = parseProfileRoute(location.hash);
   const isProfile = profileHandle !== null;
+  const repoParam = parseRepoRoute(location.hash);
+  const isRepos = repoParam !== null;
 
-  if (!isProfile || !snapshot || p === "before") {
+  if (navLeaderboard && navRepos) {
+    if (isRepos) {
+      navLeaderboard.removeAttribute("aria-current");
+      navRepos.setAttribute("aria-current", "page");
+    } else {
+      navRepos.removeAttribute("aria-current");
+      navLeaderboard.setAttribute("aria-current", "page");
+    }
+  }
+
+  if ((!isProfile && !isRepos) || !snapshot || p === "before") {
     document.title = phaseTitle(p, source, snapshot);
   }
 
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || !snapshot || isProfile;
-  tabs.hidden = p === "before" || isProfile;
-  searchWrap.hidden = p === "before" || isProfile;
+  totals.hidden = p === "before" || !snapshot || isProfile || isRepos;
+  tabs.hidden = p === "before" || isProfile || isRepos;
+  searchWrap.hidden = p === "before" || isProfile || isRepos;
 
   if (p === "before") {
     hasRenderedStatus = true;
@@ -486,6 +606,7 @@ function renderPage() {
     pager.hidden = true;
     message.hidden = true;
     profileEl.hidden = true;
+    reposView.hidden = true;
     return;
   }
   if (!snapshot) {
@@ -493,6 +614,7 @@ function renderPage() {
     pager.hidden = true;
     searchWrap.hidden = true;
     profileEl.hidden = true;
+    reposView.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     if (error) announceStatus(error);
     staleWarning.hidden = true;
@@ -513,12 +635,25 @@ function renderPage() {
     tableWrap.hidden = true;
     pager.hidden = true;
     message.hidden = true;
+    reposView.hidden = true;
     profileEl.hidden = false;
     renderProfile(profileHandle);
     return;
   }
 
+  if (isRepos) {
+    podium.hidden = true;
+    tableWrap.hidden = true;
+    pager.hidden = true;
+    message.hidden = true;
+    profileEl.hidden = true;
+    reposView.hidden = false;
+    renderReposView(repoParam);
+    return;
+  }
+
   profileEl.hidden = true;
+  reposView.hidden = true;
   const stats = sprintTotals(snapshot);
 
   totals.querySelectorAll("[data-total]").forEach((el) => {
@@ -592,7 +727,11 @@ function updateMeUi() {
   meObserver?.disconnect();
   meObserver = null;
   meWatched = null;
-  const onBoard = phase() !== "before" && snapshot && parseProfileRoute(location.hash) === null;
+  const onBoard =
+    phase() !== "before" &&
+    snapshot &&
+    parseProfileRoute(location.hash) === null &&
+    parseRepoRoute(location.hash) === null;
   const ranked = onBoard ? rankBoard(snapshot.contributors, board) : [];
   meHint.hidden = !onBoard || searchWrap.hidden || Boolean(me);
   meBar.hidden = !onBoard || !me;
@@ -764,7 +903,10 @@ pager.addEventListener("click", (e) => {
 
 const isMobile = window.matchMedia("(max-width: 600px)");
 const syncSearchPlaceholder = () => {
-  searchInput.placeholder = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+  const text = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+  searchInput.placeholder = text;
+  const repoInput = document.getElementById("repoSearchInput");
+  if (repoInput) repoInput.placeholder = text;
 };
 syncSearchPlaceholder();
 isMobile.addEventListener("change", syncSearchPlaceholder);
@@ -798,14 +940,28 @@ document.addEventListener("keydown", (e) => {
       active.tagName === "SELECT" ||
       active.isContentEditable);
 
-  if (e.key === "/" && !isTyping && !searchWrap.hidden) {
-    e.preventDefault();
-    searchInput.focus();
-  } else if (e.key === "Escape" && (active === searchInput || searchInput.value)) {
-    searchInput.value = "";
-    page = 1;
-    syncPageUrl(1);
-    render();
+  if (e.key === "/" && !isTyping) {
+    if (!reposView.hidden) {
+      const repoInput = document.getElementById("repoSearchInput");
+      if (repoInput) {
+        e.preventDefault();
+        repoInput.focus();
+      }
+    } else if (!searchWrap.hidden) {
+      e.preventDefault();
+      searchInput.focus();
+    }
+  } else if (e.key === "Escape") {
+    const repoInput = document.getElementById("repoSearchInput");
+    if (!reposView.hidden && (active === repoInput || repoSearch)) {
+      repoSearch = "";
+      renderReposView(parseRepoRoute(location.hash));
+    } else if (active === searchInput || searchInput.value) {
+      searchInput.value = "";
+      page = 1;
+      syncPageUrl(1);
+      render();
+    }
   }
 });
 
@@ -866,9 +1022,36 @@ profileEl.addEventListener("click", (e) => {
   }
 });
 
+reposView.addEventListener("change", (e) => {
+  const select = e.target.closest("#repoSelect");
+  if (!select) return;
+  location.hash = repoRoute(select.value);
+});
+
+reposView.addEventListener("click", (e) => {
+  const tabBtn = e.target.closest("[data-repo-board]");
+  if (!tabBtn) return;
+  repoBoard = tabBtn.dataset.repoBoard;
+  renderReposView(parseRepoRoute(location.hash));
+});
+
+reposView.addEventListener("input", (e) => {
+  const input = e.target.closest("#repoSearchInput");
+  if (!input) return;
+  const cursor = input.selectionStart;
+  repoSearch = input.value;
+  renderReposView(parseRepoRoute(location.hash));
+  const nextInput = document.getElementById("repoSearchInput");
+  if (nextInput) {
+    nextInput.focus();
+    if (cursor !== null) nextInput.setSelectionRange(cursor, cursor);
+  }
+});
+
 window.addEventListener("hashchange", () => {
   const isProfile = parseProfileRoute(location.hash) !== null;
-  if (!isProfile && boardFromHash(location.hash) !== board) {
+  const isRepos = parseRepoRoute(location.hash) !== null;
+  if (!isProfile && !isRepos && boardFromHash(location.hash) !== board) {
     showTab(tabFor(boardFromHash(location.hash)));
     page = 1;
     syncPageUrl(1);
