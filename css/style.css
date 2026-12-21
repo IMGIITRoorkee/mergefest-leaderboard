@@ -11,6 +11,7 @@
   --easy: #86efac;
   --medium: #fde047;
   --hard: #fca5a5;
+  --me: #5eead4;
 }
 
 * {
@@ -393,6 +394,121 @@ p {
   font:
     500 15px "JetBrains Mono",
     monospace;
+}
+
+/* Saving yourself: a hint, the rank line, and the floating jump button */
+.me-hint {
+  margin: -6px 0 18px;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.me-hint b {
+  color: var(--ink);
+}
+
+.me-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: -6px 0 18px;
+}
+
+.me-note {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.me-bar button,
+.me-toggle,
+.me-float {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    600 14px Poppins,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.me-toggle {
+  border-color: var(--me);
+  background: var(--me);
+  color: var(--bg);
+}
+
+.me-toggle[aria-pressed="true"] {
+  background: transparent;
+  color: var(--me);
+}
+
+.me-float {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 0 20px;
+  border-color: var(--me);
+  background: var(--me);
+  color: var(--bg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.me-float[hidden] {
+  display: none;
+}
+
+/* room under the page so the button never covers the pager or the last row */
+body.has-me-float {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+.you-tag {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--me);
+  color: var(--bg);
+  font:
+    600 12px/20px Poppins,
+    sans-serif;
+}
+
+.board tr.me td {
+  box-shadow:
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.board tr.me:not(.first, .second, .third) td {
+  background-color: color-mix(in srgb, var(--me) 14%, var(--navy));
+}
+
+.board tr.me td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--me),
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.board tr.me td:last-child {
+  box-shadow:
+    inset -3px 0 0 var(--me),
+    inset 0 2px 0 var(--me),
+    inset 0 -2px 0 var(--me);
+}
+
+.podium li.me .avatar,
+.podium li.me img {
+  outline-color: var(--me);
 }
 
 .search-input::placeholder {
@@ -881,6 +997,9 @@ p {
   .totals,
   .tabs,
   .search-wrap,
+  .me-hint,
+  .me-bar,
+  .me-float,
   .share-open,
   .countdown,
   .pager,
@@ -1028,14 +1147,21 @@ p {
 }
 
 /* Sits at the right of the name, and drops below it when there's no room */
-.profile-identity .share-open {
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-left: auto;
 }
 
 @media (max-width: 600px) {
-  .profile-identity .share-open {
+  .profile-actions {
     width: 100%;
     margin-left: 0;
+  }
+
+  .profile-actions > * {
+    flex: 1;
   }
 }
 
