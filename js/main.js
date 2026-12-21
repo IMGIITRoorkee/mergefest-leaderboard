@@ -259,17 +259,20 @@ function skeletonRow() {
         <span class="skeleton skeleton-avatar"></span>
         <span class="skeleton skeleton-name"></span>
       </div>
+      <div class="phone-details">
+        <span class="skeleton skeleton-details"></span>
+      </div>
     </td>
     <td class="num year">
       <span class="skeleton skeleton-number"></span>
     </td>
-    <td class="num">
+    <td class="num solved">
       <span class="skeleton skeleton-number"></span>
     </td>
-    <td class="num">
+    <td class="num solved">
       <span class="skeleton skeleton-number"></span>
     </td>
-    <td class="num">
+    <td class="num solved">
       <span class="skeleton skeleton-number"></span>
     </td>
     <td class="num points">
@@ -508,9 +511,10 @@ function renderPage() {
   }
 
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || !snapshot || isProfile;
+  totals.hidden = p === "before" || isProfile || (!snapshot && Boolean(error));
   tabs.hidden = p === "before" || isProfile;
   searchWrap.hidden = p === "before" || isProfile;
+  searchInput.disabled = !snapshot;
 
   if (p === "before") {
     hasRenderedStatus = true;
@@ -527,7 +531,7 @@ function renderPage() {
   if (!snapshot) {
     podium.hidden = true;
     pager.hidden = true;
-    searchWrap.hidden = true;
+    searchWrap.hidden = Boolean(error) || isProfile;
     profileEl.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     if (error) announceStatus(error);
@@ -535,6 +539,9 @@ function renderPage() {
     if (error) {
       showMessage("Couldn't load the standings.");
     } else {
+      totals.querySelectorAll("[data-total]").forEach((el) => {
+        el.innerHTML = '<span class="skeleton skeleton-total" aria-hidden="true"></span>';
+      });
       showSkeleton();
     }
     return;
@@ -634,8 +641,13 @@ function updateMeUi() {
   meWatched = null;
   const onBoard = phase() !== "before" && snapshot && parseProfileRoute(location.hash) === null;
   const ranked = onBoard ? rankBoard(snapshot.contributors, board) : [];
-  meHint.hidden = !onBoard || searchWrap.hidden || Boolean(me);
-  meBar.hidden = !onBoard || !me;
+  const loadingBoard =
+    phase() !== "before" && !snapshot && !error && parseProfileRoute(location.hash) === null;
+
+  meHint.hidden = !(onBoard || loadingBoard) || searchWrap.hidden || Boolean(me);
+
+  meBar.hidden = !(onBoard || loadingBoard) || !me;
+  meBar.classList.toggle("me-bar-loading", Boolean(loadingBoard && me));
   if (onBoard && me) meNote.textContent = meNoteText(ranked);
   updateMeFloat(onBoard ? ranked : []);
 }
