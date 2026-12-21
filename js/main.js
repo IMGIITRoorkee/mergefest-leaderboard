@@ -23,6 +23,7 @@ import {
 } from "./me.js";
 import { findContributorProfile, parseProfileRoute, profileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
+import { createRefreshLoop } from "./refresh.js";
 import { setupShare } from "./share.js";
 import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
@@ -815,7 +816,7 @@ setInterval(() => {
   drawEndCountdown();
   if (phase() !== lastPhase) {
     lastPhase = phase();
-    refresh();
+    if (!document.hidden) refresh();
   }
 }, 1000);
 
@@ -827,10 +828,16 @@ setInterval(() => {
   }
 }, 60_000);
 
-setInterval(() => {
+function shouldAutoRefresh() {
   const p = phase();
-  if ((p === "live" && !source.mock) || awaitingFinal(source, p, snapshot)) refresh();
-}, config.refreshMs);
+  return (p === "live" && !source.mock) || awaitingFinal(source, p, snapshot);
+}
+
+createRefreshLoop({
+  intervalMs: config.refreshMs,
+  shouldRefresh: shouldAutoRefresh,
+  onRefresh: refresh,
+});
 
 document.addEventListener("click", (e) => {
   if (e.target.closest(".back-link")) {
@@ -927,4 +934,8 @@ if (phase() === "before") {
   updateCountdownLabel();
 }
 
-refresh();
+if (!document.hidden || source.mock) {
+  refresh();
+} else if (phase() === "before") {
+  render();
+}
