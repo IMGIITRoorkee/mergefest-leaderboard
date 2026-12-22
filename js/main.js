@@ -525,17 +525,10 @@ function renderReposView(requestedRepo) {
   const ranked = rankRepoBoard(snapshot, selected.repo, repoBoard);
   const filtered = filterByHandle(ranked, repoSearch);
 
-  const optionsHtml = repos
-    .map(
-      (r) =>
-        `<option value="${escape(r.repo)}"${r.repo === selected.repo ? " selected" : ""}>${escape(r.repo)} (${r.merged} PRs)</option>`,
-    )
-    .join("");
-
   const pillsHtml = repos
     .map(
       (r) =>
-        `<a class="repo-pill" href="${repoRoute(r.repo)}"${r.repo === selected.repo ? ' aria-current="true"' : ""}>${escape(r.repo)}<span class="repo-pill-count">${r.merged}</span></a>`,
+        `<a class="repo-pill" role="tab" aria-selected="${r.repo === selected.repo}" href="${repoRoute(r.repo)}"${r.repo === selected.repo ? ' aria-current="true"' : ""}>${escape(r.repo)}<span class="repo-pill-count">${r.merged}</span></a>`,
     )
     .join("");
 
@@ -566,20 +559,8 @@ function renderReposView(requestedRepo) {
         <h2 class="section-title" style="margin-bottom: 4px;">Standings by repository</h2>
         <p class="profile-meta"><a href="${repoUrl}" target="_blank" rel="noopener noreferrer">IMGIITRoorkee/${escape(selected.repo)} ↗</a></p>
       </div>
-      <div class="repos-select-wrap">
-        <label class="repos-select-label" for="repoSelect">Repository</label>
-        <select class="repos-select" id="repoSelect">${optionsHtml}</select>
-      </div>
     </div>
-    <div class="repo-pills" aria-label="Repositories">${pillsHtml}</div>
-    <dl class="totals" aria-label="Repository totals">
-      <div><dt>Merged PRs</dt><dd>${selected.merged.toLocaleString("en-IN")}</dd></div>
-      <div><dt>Total points</dt><dd>${selected.points.toLocaleString("en-IN")}</dd></div>
-      <div><dt>Contributors</dt><dd>${selected.contributors.toLocaleString("en-IN")}</dd></div>
-      <div><dt>Easy PRs</dt><dd>${selected.easy.toLocaleString("en-IN")}</dd></div>
-      <div><dt>Medium PRs</dt><dd>${selected.medium.toLocaleString("en-IN")}</dd></div>
-      <div><dt>Hard PRs</dt><dd>${selected.hard.toLocaleString("en-IN")}</dd></div>
-    </dl>
+    <div class="repo-pills" role="tablist" aria-label="Repositories">${pillsHtml}</div>
     <div class="repos-controls">
       <div class="tabs" role="tablist" aria-label="Repository board">
         <button type="button" role="tab" data-repo-board="all" aria-selected="${repoBoard === "all"}">Overall</button>
@@ -1073,12 +1054,6 @@ profileEl.addEventListener("click", (e) => {
     renderProfile(parseProfileRoute(location.hash));
     profileEl.querySelector("[data-me]")?.focus();
   }
-});
-
-reposView.addEventListener("change", (e) => {
-  const select = e.target.closest("#repoSelect");
-  if (!select) return;
-  location.hash = repoRoute(select.value);
 });
 
 reposView.addEventListener("click", (e) => {
