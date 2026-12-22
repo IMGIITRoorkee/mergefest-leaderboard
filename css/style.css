@@ -415,6 +415,10 @@ p {
   margin: -6px 0 18px;
 }
 
+.me-bar-loading {
+  visibility: hidden;
+}
+
 .me-note {
   flex: 1 1 220px;
   margin: 0;
@@ -756,6 +760,42 @@ body.has-me-float {
 .who a:hover {
   text-decoration: underline;
 }
+/* Loading placeholders */
+.skeleton {
+  display: inline-block;
+  background: var(--line2);
+  border-radius: 4px;
+  vertical-align: middle;
+}
+
+.skeleton-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.skeleton-name {
+  width: 100px;
+  height: 14px;
+  min-width: 0;
+}
+
+.skeleton-number {
+  width: 24px;
+  height: 14px;
+}
+
+.skeleton-details {
+  width: 120px;
+  height: 1.6em;
+  margin-bottom: 7px;
+}
+
+.skeleton-total {
+  width: 48px;
+  height: 1.2em;
+}
 
 .podium {
   display: flex;
@@ -918,6 +958,7 @@ body.has-me-float {
 
   .board .who img,
   .board .who .avatar,
+  .board .who .skeleton-avatar,
   .board .year,
   .board .solved {
     display: none;
@@ -965,6 +1006,13 @@ body.has-me-float {
   }
   .rank-medal {
     display: none;
+  }
+  .skeleton-name {
+    width: 64px;
+  }
+
+  .skeleton-number {
+    width: 16px;
   }
 }
 .zero {

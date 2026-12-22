@@ -167,6 +167,13 @@ function showMessage(text) {
   message.textContent = text;
 }
 
+function showSkeleton() {
+  tableWrap.hidden = false;
+  message.hidden = true;
+  rowsEl.innerHTML = skeletonRow().repeat(5);
+  announceStatus("Loading the latest standings…");
+}
+
 // the data has no names, so the first letter of the handle stands in
 function initial(handle) {
   return handle.charAt(0).toUpperCase();
@@ -245,6 +252,38 @@ function row(c) {
     <td class="num solved">${solvedCell(c.solved.medium)}</td>
     <td class="num solved">${solvedCell(c.solved.hard)}</td>
     <td class="num points">${c.points}</td>
+  </tr>`;
+}
+
+function skeletonRow() {
+  return `<tr class="skeleton-row" aria-hidden="true">
+    <td class="num rank">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td>
+      <div class="who">
+        <span class="skeleton skeleton-avatar"></span>
+        <span class="skeleton skeleton-name"></span>
+      </div>
+      <div class="phone-details">
+        <span class="skeleton skeleton-details"></span>
+      </div>
+    </td>
+    <td class="num year">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num solved">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num solved">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num solved">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num points">
+      <span class="skeleton skeleton-number"></span>
+    </td>
   </tr>`;
 }
 
@@ -592,9 +631,10 @@ function renderPage() {
   }
 
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || !snapshot || isProfile || isRepos;
+  totals.hidden = p === "before" || isProfile || isRepos || (!snapshot && Boolean(error));
   tabs.hidden = p === "before" || isProfile || isRepos;
   searchWrap.hidden = p === "before" || isProfile || isRepos;
+  searchInput.disabled = !snapshot;
 
   if (p === "before") {
     hasRenderedStatus = true;
@@ -612,13 +652,20 @@ function renderPage() {
   if (!snapshot) {
     podium.hidden = true;
     pager.hidden = true;
-    searchWrap.hidden = true;
+    searchWrap.hidden = Boolean(error) || isProfile || isRepos;
     profileEl.hidden = true;
     reposView.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     if (error) announceStatus(error);
     staleWarning.hidden = true;
-    showMessage(error ? "Couldn't load the standings." : "Loading…");
+    if (error) {
+      showMessage("Couldn't load the standings.");
+    } else {
+      totals.querySelectorAll("[data-total]").forEach((el) => {
+        el.innerHTML = '<span class="skeleton skeleton-total" aria-hidden="true"></span>';
+      });
+      showSkeleton();
+    }
     return;
   }
 
@@ -727,14 +774,16 @@ function updateMeUi() {
   meObserver?.disconnect();
   meObserver = null;
   meWatched = null;
-  const onBoard =
-    phase() !== "before" &&
-    snapshot &&
-    parseProfileRoute(location.hash) === null &&
-    parseRepoRoute(location.hash) === null;
+  const isBoardRoute =
+    parseProfileRoute(location.hash) === null && parseRepoRoute(location.hash) === null;
+  const onBoard = phase() !== "before" && snapshot && isBoardRoute;
   const ranked = onBoard ? rankBoard(snapshot.contributors, board) : [];
-  meHint.hidden = !onBoard || searchWrap.hidden || Boolean(me);
-  meBar.hidden = !onBoard || !me;
+  const loadingBoard = phase() !== "before" && !snapshot && !error && isBoardRoute;
+
+  meHint.hidden = !(onBoard || loadingBoard) || searchWrap.hidden || Boolean(me);
+
+  meBar.hidden = !(onBoard || loadingBoard) || !me;
+  meBar.classList.toggle("me-bar-loading", Boolean(loadingBoard && me));
   if (onBoard && me) meNote.textContent = meNoteText(ranked);
   updateMeFloat(onBoard ? ranked : []);
 }
@@ -828,6 +877,10 @@ async function refresh() {
   const p = phase();
   if (p === "before") return render();
   refreshing = true;
+  if (!snapshot) {
+    error = "";
+    render();
+  }
   try {
     const fresh = await loadStandings(source, p);
     snapshot = fresh;
