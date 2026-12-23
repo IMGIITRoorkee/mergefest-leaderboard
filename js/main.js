@@ -57,6 +57,7 @@ const rowsEl = $("rows");
 const message = $("message");
 const note = $("note");
 const pager = $("pager");
+const backToTop = $("backToTop");
 const countdownText = $("countdownText");
 const profileEl = $("profile");
 const meHint = $("meHint");
@@ -736,6 +737,22 @@ function renderContributors(container, html) {
   container.innerHTML = html;
   attachAvatarFallback(container);
 }
+
+function syncBackToTop() {
+  if (!backToTop) return;
+  const show = window.scrollY > 300 && !tableWrap.hidden;
+  backToTop.hidden = !show;
+}
+
+window.addEventListener("scroll", syncBackToTop, { passive: true });
+
+backToTop?.addEventListener("click", (event) => {
+  if (event.detail === 0) {
+    document.getElementById("search")?.focus({ preventScroll: true });
+  }
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+});
 
 async function refresh() {
   if (refreshing) return;
