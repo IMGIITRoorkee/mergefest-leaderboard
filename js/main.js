@@ -187,7 +187,7 @@ function contributor(c) {
   // mock handles aren't real accounts, so no avatars for them
   return source.mock
     ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${route}">${handle}</a>`
-    : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
+    : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${route}">${handle}</a>`;
 }
 
 const podiumRanks = {
@@ -775,7 +775,17 @@ async function refresh() {
   } finally {
     refreshing = false;
   }
+
+  const active = document.activeElement;
+  const onProfile = profileEl.contains(active);
   render();
+
+  if (document.activeElement !== document.body) return;
+  if (active?.matches('a[href^="#/u/"]')) {
+    focusBoardLink(parseProfileRoute(active.getAttribute("href")));
+  } else if (onProfile) {
+    focusProfile(active);
+  }
 }
 
 const tabButtons = [...tabs.querySelectorAll("button")];
@@ -974,9 +984,16 @@ window.addEventListener("hashchange", () => {
 // Without these, focus falls back to <body> on every move between the board
 // and a profile, so keyboard users start again from the top and screen readers
 // don't announce the new page.
-function focusProfile() {
-  const target =
-    profileEl.querySelector(".profile-handle") ?? profileEl.querySelector(".back-link");
+function focusProfile(previous) {
+  let target;
+  if (previous?.matches("a")) {
+    target = [...profileEl.querySelectorAll("a")].find((a) => a.href === previous.href);
+  } else if (previous?.matches("[data-me]")) {
+    target = profileEl.querySelector("[data-me]");
+  } else if (previous?.matches("[data-share]")) {
+    target = profileEl.querySelector("[data-share]");
+  }
+  target ??= profileEl.querySelector(".profile-handle") ?? profileEl.querySelector(".back-link");
   target?.focus({ preventScroll: true });
 }
 
