@@ -1413,7 +1413,6 @@ body.has-me-float {
   }
 }
 
-<<<<<<< HEAD
 .repos-header {
   display: flex;
   flex-wrap: wrap;
@@ -1518,7 +1517,9 @@ body.has-me-float {
     flex: 0 0 auto;
     width: 100%;
     max-width: none;
-=======
+  }
+}
+
 .back-to-top {
   position: fixed;
   right: 20px;
@@ -1559,6 +1560,5 @@ body.has-me-float {
   .back-to-top {
     right: 14px;
     bottom: 14px;
->>>>>>> upstream/main
   }
 }
