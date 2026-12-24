@@ -122,3 +122,178 @@ export function rankRepoBoard(snapshot, repo, board = "all") {
 
   return ranked.map((c, i) => ({ ...c, rank: i + 1 }));
 }
+
+export function createReposController({
+  container,
+  escape,
+  row,
+  filterByHandle,
+  attachAvatarFallback,
+  isMobile,
+  onRouteChange,
+}) {
+  let repoBoard = "all";
+  let repoSearch = "";
+  let mountedReposKey = "";
+  let lastSnapshot = null;
+  let lastRequestedRepo = null;
+
+  function ensureShell() {
+    if (container.querySelector("#reposTable")) return;
+    const placeholder = isMobile() ? "Search by handle" : "Search by handle (press /)";
+    container.innerHTML = `
+      <div class="repos-header">
+        <div>
+          <h2 class="section-title">Standings by repository</h2>
+          <p class="profile-meta"><a id="repoExternalLink" target="_blank" rel="noopener noreferrer"></a></p>
+        </div>
+      </div>
+      <nav class="repo-pills" id="repoPills" aria-label="Repositories"></nav>
+      <div class="repos-controls">
+        <div class="tabs" role="tablist" aria-label="Repository board">
+          <button type="button" role="tab" data-repo-board="all" aria-selected="true">Overall</button>
+          <button type="button" role="tab" data-repo-board="first" aria-selected="false">1st year</button>
+        </div>
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="repoSearchInput"
+            class="search-input"
+            placeholder="${placeholder}"
+            aria-label="Search repository standings by handle"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+        </div>
+      </div>
+      <div id="reposTable"></div>
+    `;
+  }
+
+  function render(snapshot, requestedRepo) {
+    lastSnapshot = snapshot;
+    lastRequestedRepo = requestedRepo;
+    const repos = listRepositories(snapshot);
+    if (!repos.length) {
+      mountedReposKey = "";
+      if (typeof document !== "undefined") {
+        document.title = "Repositories · MergeFest 2026";
+      }
+      container.innerHTML =
+        '<p class="message">No merged pull requests across repositories yet.</p>';
+      return;
+    }
+
+    ensureShell();
+
+    const selected =
+      repos.find((r) => r.repo.toLowerCase() === String(requestedRepo ?? "").toLowerCase()) ??
+      repos[0];
+
+    if (!requestedRepo || selected.repo !== requestedRepo) {
+      onRouteChange?.(repoRoute(selected.repo));
+    }
+
+    if (typeof document !== "undefined") {
+      document.title = `${selected.repo} · MergeFest 2026`;
+    }
+    const repoUrl = ["https://github.com", "IMGIITRoorkee", encodeURIComponent(selected.repo)].join(
+      "/",
+    );
+
+    const externalLink = container.querySelector("#repoExternalLink");
+    if (externalLink) {
+      externalLink.href = repoUrl;
+      externalLink.textContent = `IMGIITRoorkee/${selected.repo} ↗`;
+    }
+
+    const pillsEl = container.querySelector("#repoPills");
+    const nextReposKey = repos.map((r) => `${r.repo}:${r.merged}`).join("|");
+    if (pillsEl) {
+      if (nextReposKey !== mountedReposKey) {
+        mountedReposKey = nextReposKey;
+        pillsEl.innerHTML = repos
+          .map(
+            (r) =>
+              `<a class="repo-pill" data-repo-name="${escape(r.repo)}" href="${repoRoute(r.repo)}">${escape(r.repo)}<span class="repo-pill-count">${r.merged}</span></a>`,
+          )
+          .join("");
+      }
+      for (const pill of pillsEl.querySelectorAll(".repo-pill")) {
+        if (pill.dataset.repoName === selected.repo) {
+          pill.setAttribute("aria-current", "page");
+        } else {
+          pill.removeAttribute("aria-current");
+        }
+      }
+    }
+
+    for (const tabBtn of container.querySelectorAll("[data-repo-board]")) {
+      tabBtn.setAttribute("aria-selected", String(tabBtn.dataset.repoBoard === repoBoard));
+    }
+
+    const repoInput = container.querySelector("#repoSearchInput");
+    if (
+      repoInput &&
+      (typeof document === "undefined" || document.activeElement !== repoInput) &&
+      repoInput.value !== repoSearch
+    ) {
+      repoInput.value = repoSearch;
+    }
+
+    const ranked = rankRepoBoard(snapshot, selected.repo, repoBoard);
+    const filtered = filterByHandle(ranked, repoSearch);
+    const tableContainer = container.querySelector("#reposTable");
+    if (tableContainer) {
+      tableContainer.innerHTML = !ranked.length
+        ? `<p class="message">No ${repoBoard === "first" ? "1st-year " : ""}contributors with merged PRs in ${escape(selected.repo)} yet.</p>`
+        : !filtered.length
+          ? `<p class="message">No contributors matching "${escape(repoSearch.trim())}" in ${escape(selected.repo)}.</p>`
+          : `<div class="table-wrap">
+              <table class="board">
+                <thead>
+                  <tr>
+                    <th class="num">#</th>
+                    <th>Contributor</th>
+                    <th class="num year">Year</th>
+                    <th class="num solved" title="Easy issues solved">E</th>
+                    <th class="num solved" title="Medium issues solved">M</th>
+                    <th class="num solved" title="Hard issues solved">H</th>
+                    <th class="num">Points</th>
+                  </tr>
+                </thead>
+                <tbody>${filtered.map(row).join("")}</tbody>
+              </table>
+            </div>`;
+      attachAvatarFallback?.(tableContainer);
+    }
+  }
+
+  container.addEventListener("click", (e) => {
+    const tabBtn = e.target.closest?.("[data-repo-board]");
+    if (!tabBtn) return;
+    repoBoard = tabBtn.dataset.repoBoard;
+    render(lastSnapshot, lastRequestedRepo);
+  });
+
+  container.addEventListener("input", (e) => {
+    const input = e.target.closest?.("#repoSearchInput");
+    if (!input) return;
+    repoSearch = input.value;
+    render(lastSnapshot, lastRequestedRepo);
+  });
+
+  return {
+    render,
+    getSearch: () => repoSearch,
+    clearSearch() {
+      repoSearch = "";
+      render(lastSnapshot, lastRequestedRepo);
+    },
+    syncPlaceholder(text) {
+      const repoInput = container.querySelector("#repoSearchInput");
+      if (repoInput) repoInput.placeholder = text;
+    },
+  };
+}

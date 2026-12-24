@@ -22,7 +22,7 @@ import {
   toggleMe,
 } from "./me.js";
 import { findContributorProfile, parseProfileRoute, profileRoute } from "./profile.js";
-import { listRepositories, parseRepoRoute, rankRepoBoard, repoRoute } from "./repos.js";
+import { createReposController, parseRepoRoute } from "./repos.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { createRefreshLoop } from "./refresh.js";
 import { setupShare } from "./share.js";
@@ -94,8 +94,6 @@ let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
 let boardScrollY = 0;
 let wasProfile = parseProfileRoute(location.hash) !== null;
-let repoBoard = "all";
-let repoSearch = "";
 let enteredFromBoard = false;
 let me = readMe();
 // scroll to your row on the next render that can show it
@@ -504,127 +502,18 @@ function renderStatus(p) {
   announceStatus(announcement);
 }
 
-let mountedReposKey = "";
-
-function ensureReposShell() {
-  if (reposView.querySelector("#reposTable")) return;
-  const placeholder = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
-  reposView.innerHTML = `
-    <div class="repos-header">
-      <div>
-        <h2 class="section-title">Standings by repository</h2>
-        <p class="profile-meta"><a id="repoExternalLink" target="_blank" rel="noopener noreferrer"></a></p>
-      </div>
-    </div>
-    <nav class="repo-pills" id="repoPills" aria-label="Repositories"></nav>
-    <div class="repos-controls">
-      <div class="tabs" role="tablist" aria-label="Repository board">
-        <button type="button" role="tab" data-repo-board="all" aria-selected="true">Overall</button>
-        <button type="button" role="tab" data-repo-board="first" aria-selected="false">1st year</button>
-      </div>
-      <div class="search-wrap">
-        <input
-          type="search"
-          id="repoSearchInput"
-          class="search-input"
-          placeholder="${placeholder}"
-          aria-label="Search repository standings by handle"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-        />
-      </div>
-    </div>
-    <div id="reposTable"></div>
-  `;
-}
+const reposController = createReposController({
+  container: reposView,
+  escape,
+  row,
+  filterByHandle,
+  attachAvatarFallback,
+  isMobile: () => isMobile.matches,
+  onRouteChange: (route) => history.replaceState(null, "", route),
+});
 
 function renderReposView(requestedRepo) {
-  const repos = listRepositories(snapshot);
-  if (!repos.length) {
-    mountedReposKey = "";
-    document.title = "Repositories · MergeFest 2026";
-    reposView.innerHTML = '<p class="message">No merged pull requests across repositories yet.</p>';
-    return;
-  }
-
-  ensureReposShell();
-
-  const selected =
-    repos.find((r) => r.repo.toLowerCase() === String(requestedRepo ?? "").toLowerCase()) ??
-    repos[0];
-
-  if (!requestedRepo || selected.repo !== requestedRepo) {
-    history.replaceState(null, "", repoRoute(selected.repo));
-  }
-
-  document.title = `${selected.repo} · MergeFest 2026`;
-  const repoUrl = ["https://github.com", "IMGIITRoorkee", encodeURIComponent(selected.repo)].join(
-    "/",
-  );
-
-  const externalLink = document.getElementById("repoExternalLink");
-  if (externalLink) {
-    externalLink.href = repoUrl;
-    externalLink.textContent = `IMGIITRoorkee/${selected.repo} ↗`;
-  }
-
-  const pillsEl = document.getElementById("repoPills");
-  const nextReposKey = repos.map((r) => `${r.repo}:${r.merged}`).join("|");
-  if (pillsEl) {
-    if (nextReposKey !== mountedReposKey) {
-      mountedReposKey = nextReposKey;
-      pillsEl.innerHTML = repos
-        .map(
-          (r) =>
-            `<a class="repo-pill" data-repo-name="${escape(r.repo)}" href="${repoRoute(r.repo)}">${escape(r.repo)}<span class="repo-pill-count">${r.merged}</span></a>`,
-        )
-        .join("");
-    }
-    for (const pill of pillsEl.querySelectorAll(".repo-pill")) {
-      if (pill.dataset.repoName === selected.repo) {
-        pill.setAttribute("aria-current", "page");
-      } else {
-        pill.removeAttribute("aria-current");
-      }
-    }
-  }
-
-  for (const tabBtn of reposView.querySelectorAll("[data-repo-board]")) {
-    tabBtn.setAttribute("aria-selected", String(tabBtn.dataset.repoBoard === repoBoard));
-  }
-
-  const repoInput = document.getElementById("repoSearchInput");
-  if (repoInput && document.activeElement !== repoInput && repoInput.value !== repoSearch) {
-    repoInput.value = repoSearch;
-  }
-
-  const ranked = rankRepoBoard(snapshot, selected.repo, repoBoard);
-  const filtered = filterByHandle(ranked, repoSearch);
-  const tableContainer = document.getElementById("reposTable");
-  if (tableContainer) {
-    tableContainer.innerHTML = !ranked.length
-      ? `<p class="message">No ${repoBoard === "first" ? "1st-year " : ""}contributors with merged PRs in ${escape(selected.repo)} yet.</p>`
-      : !filtered.length
-        ? `<p class="message">No contributors matching "${escape(repoSearch.trim())}" in ${escape(selected.repo)}.</p>`
-        : `<div class="table-wrap">
-            <table class="board">
-              <thead>
-                <tr>
-                  <th class="num">#</th>
-                  <th>Contributor</th>
-                  <th class="num year">Year</th>
-                  <th class="num solved" title="Easy issues solved">E</th>
-                  <th class="num solved" title="Medium issues solved">M</th>
-                  <th class="num solved" title="Hard issues solved">H</th>
-                  <th class="num">Points</th>
-                </tr>
-              </thead>
-              <tbody>${filtered.map(row).join("")}</tbody>
-            </table>
-          </div>`;
-    attachAvatarFallback(tableContainer);
-  }
+  reposController.render(snapshot, requestedRepo);
 }
 
 function render() {
@@ -1007,8 +896,7 @@ const isMobile = window.matchMedia("(max-width: 600px)");
 const syncSearchPlaceholder = () => {
   const text = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
   searchInput.placeholder = text;
-  const repoInput = document.getElementById("repoSearchInput");
-  if (repoInput) repoInput.placeholder = text;
+  reposController.syncPlaceholder(text);
 };
 syncSearchPlaceholder();
 isMobile.addEventListener("change", syncSearchPlaceholder);
@@ -1055,9 +943,8 @@ document.addEventListener("keydown", (e) => {
     }
   } else if (e.key === "Escape") {
     const repoInput = document.getElementById("repoSearchInput");
-    if (!reposView.hidden && (active === repoInput || repoSearch)) {
-      repoSearch = "";
-      renderReposView(parseRepoRoute(location.hash));
+    if (!reposView.hidden && (active === repoInput || reposController.getSearch())) {
+      reposController.clearSearch();
     } else if (active === searchInput || searchInput.value) {
       searchInput.value = "";
       page = 1;
@@ -1128,20 +1015,6 @@ profileEl.addEventListener("click", (e) => {
     renderProfile(parseProfileRoute(location.hash));
     profileEl.querySelector("[data-me]")?.focus();
   }
-});
-
-reposView.addEventListener("click", (e) => {
-  const tabBtn = e.target.closest("[data-repo-board]");
-  if (!tabBtn) return;
-  repoBoard = tabBtn.dataset.repoBoard;
-  renderReposView(parseRepoRoute(location.hash));
-});
-
-reposView.addEventListener("input", (e) => {
-  const input = e.target.closest("#repoSearchInput");
-  if (!input) return;
-  repoSearch = input.value;
-  renderReposView(parseRepoRoute(location.hash));
 });
 
 window.addEventListener("hashchange", () => {
