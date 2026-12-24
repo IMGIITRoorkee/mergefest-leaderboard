@@ -6,9 +6,12 @@
     "start": "serve -l 8080 .",
     "test": "node --test",
     "format": "prettier --write .",
-    "check": "prettier --check . && node --test"
+    "check": "prettier --check . && node --test",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "prettier": "^3.10.2",
     "serve": "^14.2.8"
   }

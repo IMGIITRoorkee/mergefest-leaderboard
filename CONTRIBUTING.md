@@ -39,7 +39,11 @@ Before pushing, run:
 ```sh
 npm run format
 npm run check
+npm run test:e2e
 ```
+
+`npm run test:e2e` opens the page in Chromium, at desktop and phone width, and checks its main states and their accessibility.
+Run `npx playwright install chromium` once before the first time.
 
 CI runs the same ones on your pull request.
 
