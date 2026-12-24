@@ -1422,6 +1422,10 @@ body.has-me-float {
   margin-bottom: 18px;
 }
 
+.repos-header .section-title {
+  margin-bottom: 4px;
+}
+
 .repo-pills {
   display: flex;
   flex-wrap: wrap;
@@ -1449,7 +1453,7 @@ body.has-me-float {
   border-color: var(--gold);
 }
 
-.repo-pill[aria-current="true"] {
+.repo-pill[aria-current="page"] {
   background: rgba(247, 208, 112, 0.14);
   color: var(--gold);
   border-color: rgba(247, 208, 112, 0.45);

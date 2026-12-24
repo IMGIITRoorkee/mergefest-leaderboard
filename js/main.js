@@ -504,13 +504,51 @@ function renderStatus(p) {
   announceStatus(announcement);
 }
 
+let mountedReposKey = "";
+
+function ensureReposShell() {
+  if (reposView.querySelector("#reposTable")) return;
+  const placeholder = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+  reposView.innerHTML = `
+    <div class="repos-header">
+      <div>
+        <h2 class="section-title">Standings by repository</h2>
+        <p class="profile-meta"><a id="repoExternalLink" target="_blank" rel="noopener noreferrer"></a></p>
+      </div>
+    </div>
+    <nav class="repo-pills" id="repoPills" aria-label="Repositories"></nav>
+    <div class="repos-controls">
+      <div class="tabs" role="tablist" aria-label="Repository board">
+        <button type="button" role="tab" data-repo-board="all" aria-selected="true">Overall</button>
+        <button type="button" role="tab" data-repo-board="first" aria-selected="false">1st year</button>
+      </div>
+      <div class="search-wrap">
+        <input
+          type="search"
+          id="repoSearchInput"
+          class="search-input"
+          placeholder="${placeholder}"
+          aria-label="Search repository standings by handle"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+      </div>
+    </div>
+    <div id="reposTable"></div>
+  `;
+}
+
 function renderReposView(requestedRepo) {
   const repos = listRepositories(snapshot);
   if (!repos.length) {
+    mountedReposKey = "";
     document.title = "Repositories · MergeFest 2026";
     reposView.innerHTML = '<p class="message">No merged pull requests across repositories yet.</p>';
     return;
   }
+
+  ensureReposShell();
 
   const selected =
     repos.find((r) => r.repo.toLowerCase() === String(requestedRepo ?? "").toLowerCase()) ??
@@ -524,67 +562,69 @@ function renderReposView(requestedRepo) {
   const repoUrl = ["https://github.com", "IMGIITRoorkee", encodeURIComponent(selected.repo)].join(
     "/",
   );
+
+  const externalLink = document.getElementById("repoExternalLink");
+  if (externalLink) {
+    externalLink.href = repoUrl;
+    externalLink.textContent = `IMGIITRoorkee/${selected.repo} ↗`;
+  }
+
+  const pillsEl = document.getElementById("repoPills");
+  const nextReposKey = repos.map((r) => `${r.repo}:${r.merged}`).join("|");
+  if (pillsEl) {
+    if (nextReposKey !== mountedReposKey) {
+      mountedReposKey = nextReposKey;
+      pillsEl.innerHTML = repos
+        .map(
+          (r) =>
+            `<a class="repo-pill" data-repo-name="${escape(r.repo)}" href="${repoRoute(r.repo)}">${escape(r.repo)}<span class="repo-pill-count">${r.merged}</span></a>`,
+        )
+        .join("");
+    }
+    for (const pill of pillsEl.querySelectorAll(".repo-pill")) {
+      if (pill.dataset.repoName === selected.repo) {
+        pill.setAttribute("aria-current", "page");
+      } else {
+        pill.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  for (const tabBtn of reposView.querySelectorAll("[data-repo-board]")) {
+    tabBtn.setAttribute("aria-selected", String(tabBtn.dataset.repoBoard === repoBoard));
+  }
+
+  const repoInput = document.getElementById("repoSearchInput");
+  if (repoInput && document.activeElement !== repoInput && repoInput.value !== repoSearch) {
+    repoInput.value = repoSearch;
+  }
+
   const ranked = rankRepoBoard(snapshot, selected.repo, repoBoard);
   const filtered = filterByHandle(ranked, repoSearch);
-
-  const pillsHtml = repos
-    .map(
-      (r) =>
-        `<a class="repo-pill" role="tab" aria-selected="${r.repo === selected.repo}" href="${repoRoute(r.repo)}"${r.repo === selected.repo ? ' aria-current="true"' : ""}>${escape(r.repo)}<span class="repo-pill-count">${r.merged}</span></a>`,
-    )
-    .join("");
-
-  const tableHtml = !ranked.length
-    ? `<p class="message">No ${repoBoard === "first" ? "1st-year " : ""}contributors with merged PRs in ${escape(selected.repo)} yet.</p>`
-    : !filtered.length
-      ? `<p class="message">No contributors matching "${escape(repoSearch.trim())}" in ${escape(selected.repo)}.</p>`
-      : `<div class="table-wrap">
-          <table class="board">
-            <thead>
-              <tr>
-                <th class="num">#</th>
-                <th>Contributor</th>
-                <th class="num year">Year</th>
-                <th class="num solved" title="Easy issues solved">E</th>
-                <th class="num solved" title="Medium issues solved">M</th>
-                <th class="num solved" title="Hard issues solved">H</th>
-                <th class="num">Points</th>
-              </tr>
-            </thead>
-            <tbody>${filtered.map(row).join("")}</tbody>
-          </table>
-        </div>`;
-
-  reposView.innerHTML = `
-    <div class="repos-header">
-      <div>
-        <h2 class="section-title" style="margin-bottom: 4px;">Standings by repository</h2>
-        <p class="profile-meta"><a href="${repoUrl}" target="_blank" rel="noopener noreferrer">IMGIITRoorkee/${escape(selected.repo)} ↗</a></p>
-      </div>
-    </div>
-    <div class="repo-pills" role="tablist" aria-label="Repositories">${pillsHtml}</div>
-    <div class="repos-controls">
-      <div class="tabs" role="tablist" aria-label="Repository board">
-        <button type="button" role="tab" data-repo-board="all" aria-selected="${repoBoard === "all"}">Overall</button>
-        <button type="button" role="tab" data-repo-board="first" aria-selected="${repoBoard === "first"}">1st year</button>
-      </div>
-      <div class="search-wrap">
-        <input
-          type="search"
-          id="repoSearchInput"
-          class="search-input"
-          placeholder="${isMobile.matches ? "Search by handle" : "Search by handle (press /)"}"
-          aria-label="Search repository standings by handle"
-          value="${escape(repoSearch)}"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-        />
-      </div>
-    </div>
-    ${tableHtml}
-  `;
-  attachAvatarFallback(reposView);
+  const tableContainer = document.getElementById("reposTable");
+  if (tableContainer) {
+    tableContainer.innerHTML = !ranked.length
+      ? `<p class="message">No ${repoBoard === "first" ? "1st-year " : ""}contributors with merged PRs in ${escape(selected.repo)} yet.</p>`
+      : !filtered.length
+        ? `<p class="message">No contributors matching "${escape(repoSearch.trim())}" in ${escape(selected.repo)}.</p>`
+        : `<div class="table-wrap">
+            <table class="board">
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Contributor</th>
+                  <th class="num year">Year</th>
+                  <th class="num solved" title="Easy issues solved">E</th>
+                  <th class="num solved" title="Medium issues solved">M</th>
+                  <th class="num solved" title="Hard issues solved">H</th>
+                  <th class="num">Points</th>
+                </tr>
+              </thead>
+              <tbody>${filtered.map(row).join("")}</tbody>
+            </table>
+          </div>`;
+    attachAvatarFallback(tableContainer);
+  }
 }
 
 function render() {
@@ -1100,14 +1140,8 @@ reposView.addEventListener("click", (e) => {
 reposView.addEventListener("input", (e) => {
   const input = e.target.closest("#repoSearchInput");
   if (!input) return;
-  const cursor = input.selectionStart;
   repoSearch = input.value;
   renderReposView(parseRepoRoute(location.hash));
-  const nextInput = document.getElementById("repoSearchInput");
-  if (nextInput) {
-    nextInput.focus();
-    if (cursor !== null) nextInput.setSelectionRange(cursor, cursor);
-  }
 });
 
 window.addEventListener("hashchange", () => {
