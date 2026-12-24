@@ -2,6 +2,11 @@ import { rankBoard } from "./rank.js";
 
 const ORG_URL = "https://github.com/IMGIITRoorkee";
 
+/** The hash that opens a contributor's profile, e.g. "#/u/TopG077". */
+export function profileRoute(handle) {
+  return `#/u/${encodeURIComponent(handle)}`;
+}
+
 export function parseProfileRoute(hash) {
   const match = String(hash ?? "").match(/^#\/u\/(.*)$/);
   if (!match) return null;

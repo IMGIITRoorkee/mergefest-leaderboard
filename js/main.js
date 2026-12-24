@@ -1,5 +1,7 @@
+import { boardFromHash, hashForBoard } from "./board.js";
 import { config } from "./config.js";
 import {
+  awaitingFinal,
   cacheKey,
   isStale,
   loadStandings,
@@ -8,12 +10,25 @@ import {
   readCachedStandings,
   writeCachedStandings,
 } from "./data.js";
-import { findContributorProfile, parseProfileRoute } from "./profile.js";
+import {
+  findMe,
+  floatLabels,
+  pageOf,
+  rankLine,
+  readMe,
+  sameHandle,
+  saveMe,
+  shouldJumpToMyPage,
+  toggleMe,
+} from "./me.js";
+import { findContributorProfile, parseProfileRoute, profileRoute } from "./profile.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
+import { createRefreshLoop } from "./refresh.js";
+import { createStandingsRefresher } from "./standings-refresh.js";
 import { setupShare } from "./share.js";
-import { formatDateTime, formatUpdated } from "./time.js";
+import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
-import { phaseTitle } from "./title.js";
+import { phaseLabel, phaseTitle } from "./title.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -21,42 +36,71 @@ const statusAnnouncement = $("statusAnnouncement");
 const staleWarning = $("staleWarning");
 const countdown = $("countdown");
 const clock = $("clock");
+const endCountdown = $("endCountdown");
 const totals = $("totals");
 const tabs = $("tabs");
 const podium = $("podium");
 const searchWrap = $("searchWrap");
 const searchInput = $("search");
 const tableWrap = $("tableWrap");
+const skipToStandings = $("skipToStandings");
+const leaderboardHeading = $("leaderboardHeading");
+
+skipToStandings.addEventListener("click", (event) => {
+  event.preventDefault();
+
+  const target = tableWrap.hidden ? leaderboardHeading : tableWrap;
+
+  target.focus();
+  target.scrollIntoView({ block: "start" });
+});
 const rowsEl = $("rows");
 const message = $("message");
 const retryButton = $("retryButton");
 const note = $("note");
 const pager = $("pager");
+const backToTop = $("backToTop");
 const countdownText = $("countdownText");
 const profileEl = $("profile");
+const meHint = $("meHint");
+const meBar = $("meBar");
+const meClear = $("meClear");
+const meNote = $("meNote");
+const meFloat = $("meFloat");
 
 const source = pickSource(location.hostname, location.search);
 const storageKey = cacheKey(source);
 let snapshot = null;
 let fromCache = false;
 let error = "";
-let isLoading = false;
-let board = "all";
+let retrying = false;
+let board = boardFromHash(location.hash);
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 const openShare = setupShare({
   mock: source.mock,
-  current: () =>
-    snapshot && {
+  current: () => {
+    if (!snapshot) return null;
+    const p = phase();
+    return {
       contributors: snapshot.contributors,
-      final: phase() === "over",
+      standingsLabel: p === "over" ? phaseLabel(p, source, snapshot) : null,
       generatedAt: snapshot.generatedAt,
-    },
+    };
+  },
 });
 let lastStatusAnnouncement = "";
 let hasRenderedStatus = false;
 let boardScrollY = 0;
 let wasProfile = parseProfileRoute(location.hash) !== null;
 let enteredFromBoard = false;
+let me = readMe();
+// scroll to your row on the next render that can show it
+let pendingScroll = Boolean(me);
+// true when the floating button asked for it, as opposed to opening the page
+let tappedJump = false;
+// The contributor whose profile was opened from the board, to put focus back
+// on their link when going back.
+let returnToHandle = null;
 
 if (source.mock) {
   $("previewBanner").hidden = false;
@@ -84,6 +128,13 @@ function drawClock() {
   clock.innerHTML = parts
     .map(([n, unit]) => `<div><b>${String(n).padStart(2, "0")}</b><span>${unit}</span></div>`)
     .join("");
+}
+function drawEndCountdown() {
+  const end = new Date(config.end).getTime();
+  const now = Date.now();
+  const text = formatEndCountdown(end, now);
+  endCountdown.textContent = text;
+  endCountdown.hidden = phase() !== "live" || text === "";
 }
 
 function updateCountdownLabel() {
@@ -114,19 +165,31 @@ function showMessage(text) {
   message.textContent = text;
 }
 
+function showSkeleton() {
+  tableWrap.hidden = false;
+  message.hidden = true;
+  rowsEl.innerHTML = skeletonRow().repeat(5);
+  announceStatus("Loading the latest standings…");
+}
+
 // the data has no names, so the first letter of the handle stands in
 function initial(handle) {
   return handle.charAt(0).toUpperCase();
 }
 
+function solvedCell(value) {
+  return value === 0
+    ? '<span class="zero" aria-hidden="true">·</span><span class="sr-only">0</span>'
+    : value;
+}
 function contributor(c) {
   const handle = escape(c.handle);
   const profile = `https://github.com/${encodeURIComponent(c.handle)}`;
-  const profileRoute = `#/u/${encodeURIComponent(c.handle)}`;
+  const route = profileRoute(c.handle);
   // mock handles aren't real accounts, so no avatars for them
   return source.mock
-    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${profileRoute}">${handle}</a>`
-    : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${profileRoute}">${handle}</a>`;
+    ? `<span class="avatar" aria-hidden="true">${escape(initial(c.handle))}</span><a href="${route}">${handle}</a>`
+    : `<img src="${profile}.png?size=64" alt="" loading="lazy"><a href="${route}">${handle}</a>`;
 }
 
 const podiumRanks = {
@@ -135,12 +198,38 @@ const podiumRanks = {
   3: { className: "third", medal: "🥉" },
 };
 
+function mineClass(c) {
+  return sameHandle(c.handle, me) ? "me" : "";
+}
+
+function youTag(c) {
+  return mineClass(c) ? `<span class="you-tag">You</span>` : "";
+}
+
 function place(c) {
-  return `<li>
-    <div class="who">${contributor(c)}</div>
+  return `<li class="${mineClass(c)}">
+    <div class="who">${contributor(c)}${youTag(c)}</div>
     <span>${c.points} pts</span>
     <strong>${c.rank}</strong>
   </li>`;
+}
+
+function yearLabel(c) {
+  return c.year === 1 ? "1st" : "2nd";
+}
+
+// On phones the year, E, M and H columns are hidden, and this line under the handle has them instead.
+function phoneDetails(c) {
+  const solved = ["easy", "medium", "hard"].map(
+    (tier) => `<span class="solved-${tier}${c.solved[tier] ? "" : " zero"}">
+      <b aria-hidden="true">${tier[0].toUpperCase()}</b>
+      ${c.solved[tier]}<span class="sr-only"> ${tier}</span>
+    </span>`,
+  );
+  return `<div class="phone-details">
+    <span><span aria-hidden="true">${c.year}Y</span><span class="sr-only">${yearLabel(c)} year</span></span>
+    ${solved.join("")}
+  </div>`;
 }
 
 function row(c) {
@@ -152,14 +241,47 @@ function row(c) {
   </span>
 `;
 
-  return `<tr class="${achievement ? achievement.className : ""}">
+  const classes = [achievement?.className, mineClass(c)].filter(Boolean).join(" ");
+  return `<tr class="${classes}">
     <td class="num rank">${rankDisplay}</td>
-    <td><div class="who">${contributor(c)}</div></td>
-    <td class="num year">${c.year === 1 ? "1st" : "2nd"}</td>
-    <td class="num">${c.solved.easy}</td>
-    <td class="num">${c.solved.medium}</td>
-    <td class="num">${c.solved.hard}</td>
+    <td><div class="who">${contributor(c)}${youTag(c)}</div>${phoneDetails(c)}</td>
+    <td class="num year">${yearLabel(c)}</td>
+    <td class="num solved">${solvedCell(c.solved.easy)}</td>
+    <td class="num solved">${solvedCell(c.solved.medium)}</td>
+    <td class="num solved">${solvedCell(c.solved.hard)}</td>
     <td class="num points">${c.points}</td>
+  </tr>`;
+}
+
+function skeletonRow() {
+  return `<tr class="skeleton-row" aria-hidden="true">
+    <td class="num rank">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td>
+      <div class="who">
+        <span class="skeleton skeleton-avatar"></span>
+        <span class="skeleton skeleton-name"></span>
+      </div>
+      <div class="phone-details">
+        <span class="skeleton skeleton-details"></span>
+      </div>
+    </td>
+    <td class="num year">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num solved">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num solved">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num solved">
+      <span class="skeleton skeleton-number"></span>
+    </td>
+    <td class="num points">
+      <span class="skeleton skeleton-number"></span>
+    </td>
   </tr>`;
 }
 
@@ -207,6 +329,7 @@ function renderProfile(handle) {
 
   document.title = `${person.handle} · MergeFest 2026`;
   const escapedHandle = escape(person.handle);
+  const isMe = sameHandle(person.handle, me);
   const githubUrl = `https://github.com/${encodeURIComponent(person.handle)}`;
   const avatar = source.mock
     ? `<span class="avatar avatar-lg" aria-hidden="true">${escape(initial(person.handle))}</span>`
@@ -245,10 +368,13 @@ function renderProfile(handle) {
       <div class="profile-identity">
         ${avatar}
         <div>
-          <h2 class="profile-handle">${escapedHandle}</h2>
+          <h2 class="profile-handle" tabindex="-1">${escapedHandle}</h2>
           <p class="profile-meta">${person.year === 1 ? "1st year" : "2nd year"} · <a href="${githubUrl}" target="_blank" rel="noopener noreferrer">GitHub profile ↗</a></p>
         </div>
-        ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
+        <div class="profile-actions">
+          ${openShare ? `<button type="button" class="share-open" data-share="${escapedHandle}" aria-haspopup="dialog">Share your rank</button>` : ""}
+          <button type="button" class="me-toggle" data-me="${escapedHandle}"${isMe ? ' aria-pressed="true"' : ""}>${isMe ? "Not me" : "This is me"}</button>
+        </div>
       </div>
       <dl class="profile-stats" aria-label="Contributor stats">
         ${rankItems.join("")}
@@ -266,6 +392,9 @@ function renderProfile(handle) {
 
 function syncPageUrl(nextPage) {
   const url = new URL(location.href);
+  // keep the board in the address so it can be copied; replaceState so tab
+  // switches don't add history entries. Profile routes keep their own hash.
+  if (parseProfileRoute(location.hash) === null) url.hash = hashForBoard(board);
   if (nextPage <= 1) {
     url.searchParams.delete("page");
   } else {
@@ -348,7 +477,7 @@ function renderStatus(p) {
       ? `From your last visit. ${error} Couldn't load fresh standings.`
       : "From your last visit. Refreshing.";
   } else {
-    const label = p === "over" ? "Final standings." : "Live.";
+    const label = `${phaseLabel(p, source, snapshot)}.`;
     visibleText = label;
     if (updated) visibleText += ` ${updated}.`;
     if (error) {
@@ -372,19 +501,28 @@ function renderStatus(p) {
 }
 
 function render() {
+  renderPage();
+  updateMeUi();
+}
+
+function renderPage() {
   const p = phase();
   const profileHandle = parseProfileRoute(location.hash);
   const isProfile = profileHandle !== null;
 
+  if (!isProfile || !snapshot || p === "before") {
+    document.title = phaseTitle(p, source, snapshot);
+  }
+
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || !snapshot || isProfile;
+  totals.hidden = p === "before" || isProfile || (!snapshot && Boolean(error));
   tabs.hidden = p === "before" || isProfile;
   searchWrap.hidden = p === "before" || isProfile;
+  searchInput.disabled = !snapshot;
 
   if (p === "before") {
     hasRenderedStatus = true;
     updateCountdownLabel();
-    document.title = phaseTitle(p);
     status.textContent = "Goes live when the sprint starts on 15 December.";
     staleWarning.hidden = true;
     podium.hidden = true;
@@ -397,21 +535,29 @@ function render() {
   }
 
   if (!snapshot) {
-    document.title = phaseTitle(p);
     podium.hidden = true;
     pager.hidden = true;
-    searchWrap.hidden = true;
+    searchWrap.hidden = Boolean(error) || isProfile;
     profileEl.hidden = true;
     status.textContent = error || "Loading the latest standings…";
 
     if (error) announceStatus(error);
 
     staleWarning.hidden = true;
-    showMessage(error ? "Couldn't load the standings." : "Loading…");
+    retryButton.hidden = !error || isProfile;
+    retryButton.textContent = retrying ? "Trying again…" : "Try again";
 
-    retryButton.hidden = !error;
-    retryButton.disabled = isLoading;
-    retryButton.textContent = isLoading ? "Trying again…" : "Try again";
+    if (error && !isProfile) {
+      showMessage("Couldn't load the standings.");
+    } else if (!error) {
+      message.hidden = true;
+      totals.querySelectorAll("[data-total]").forEach((el) => {
+        el.innerHTML = '<span class="skeleton skeleton-total" aria-hidden="true"></span>';
+      });
+      showSkeleton();
+    } else {
+      message.hidden = true;
+    }
 
     return;
   }
@@ -419,14 +565,8 @@ function render() {
   renderStatus(p);
   staleWarning.hidden = !isStale(snapshot.generatedAt, p);
 
-  retryButton.hidden = !error;
-  retryButton.disabled = isLoading;
-  retryButton.textContent = isLoading ? "Trying again…" : "Try again";
-
-  if (error) {
-    message.textContent = "Couldn't refresh the standings. Showing the last loaded copy.";
-    message.hidden = false;
-  }
+  retryButton.hidden = true;
+  message.hidden = true;
 
   if (snapshot.tiers?.easy && snapshot.tiers?.medium && snapshot.tiers?.hard) {
     const { easy, medium, hard } = snapshot.tiers;
@@ -443,7 +583,6 @@ function render() {
     return;
   }
 
-  document.title = phaseTitle(p);
   profileEl.hidden = true;
   const stats = sprintTotals(snapshot);
 
@@ -474,7 +613,15 @@ function render() {
         ? "Matches are shown on the podium."
         : `No contributors matching "${query}".`,
     );
+    scrollToMe();
     return;
+  }
+
+  const meIndex = findMe(filtered, me);
+  const urlHasPage = new URLSearchParams(location.search).has("page");
+  if (pendingScroll && meIndex !== -1 && shouldJumpToMyPage({ tapped: tappedJump, urlHasPage })) {
+    page = pageOf(meIndex, PAGE_SIZE);
+    syncPageUrl(page);
   }
 
   const sliced = paginateBoard(filtered, page, PAGE_SIZE);
@@ -489,6 +636,120 @@ function render() {
   tableWrap.hidden = !rows.length;
   renderContributors(rowsEl, sliced.items.map(row).join(""));
   renderPager(sliced.page, sliced.totalPages);
+  scrollToMe();
+}
+
+function meNoteText(ranked) {
+  if (!me) return "";
+  const mine = ranked[findMe(ranked, me)];
+  if (mine) {
+    return rankLine(mine.rank);
+  }
+  if (board === "first" && findMe(snapshot.contributors, me) !== -1) {
+    return "You're on the Overall board. This one is only for 1st years.";
+  }
+  return `We couldn't find "${me}" on the leaderboard yet. Check the spelling, or look again after you've registered for MergeFest.`;
+}
+
+// Everything about "me" that sits outside the table: the hint, the rank line and the floating
+// button. It reads the board again so it also works on the paths that return early.
+let meObserver = null;
+let meWatched = null; // { rank, el } while the button follows a row on this page
+
+function updateMeUi() {
+  meObserver?.disconnect();
+  meObserver = null;
+  meWatched = null;
+  const onBoard = phase() !== "before" && snapshot && parseProfileRoute(location.hash) === null;
+  const ranked = onBoard ? rankBoard(snapshot.contributors, board) : [];
+  const loadingBoard =
+    phase() !== "before" && !snapshot && !error && parseProfileRoute(location.hash) === null;
+
+  meHint.hidden = !(onBoard || loadingBoard) || searchWrap.hidden || Boolean(me);
+
+  meBar.hidden = !(onBoard || loadingBoard) || !me;
+  meBar.classList.toggle("me-bar-loading", Boolean(loadingBoard && me));
+  if (onBoard && me) meNote.textContent = meNoteText(ranked);
+  updateMeFloat(onBoard ? ranked : []);
+}
+
+// Only while your row is off screen, and never while searching.
+function updateMeFloat(ranked) {
+  const index = me ? findMe(ranked, me) : -1;
+  document.body.classList.remove("has-me-float");
+  if (index === -1 || searchInput.value.trim() || !ranked.length) {
+    meFloat.hidden = true;
+    return;
+  }
+  const mine = ranked[index];
+  const show = (direction) => {
+    const { text, label } = floatLabels(mine.rank, direction);
+    meFloat.textContent = text;
+    meFloat.setAttribute("aria-label", label);
+    meFloat.hidden = false;
+    document.body.classList.add("has-me-float");
+  };
+
+  const el = document.querySelector(".board tr.me, .podium li.me");
+  if (!el) {
+    // you're on another page of the table
+    const { rows } = splitPodium(ranked, phase());
+    show(pageOf(findMe(rows, me), PAGE_SIZE) > page ? "down" : "up");
+    return;
+  }
+  meFloat.hidden = true;
+  meWatched = { rank: mine.rank, el };
+  const bar = document.querySelector(".bar")?.offsetHeight ?? 0;
+  meObserver = new IntersectionObserver(
+    ([entry]) => {
+      if (entry.isIntersecting) {
+        meFloat.hidden = true;
+        document.body.classList.remove("has-me-float");
+      } else {
+        show(entry.boundingClientRect.top > 0 ? "down" : "up");
+      }
+    },
+    { rootMargin: `-${bar}px 0px 0px 0px` },
+  );
+  meObserver.observe(el);
+}
+
+// Scrolling from one side of your row to the other flips the arrow, with no IntersectionObserver
+// event, because the row stays off screen the whole time.
+let arrowFrame = 0;
+window.addEventListener(
+  "scroll",
+  () => {
+    if (!meWatched || meFloat.hidden || arrowFrame) return;
+    arrowFrame = requestAnimationFrame(() => {
+      arrowFrame = 0;
+      if (!meWatched || meFloat.hidden) return;
+      const { text, label } = floatLabels(
+        meWatched.rank,
+        meWatched.el.getBoundingClientRect().top > 0 ? "down" : "up",
+      );
+      meFloat.textContent = text;
+      meFloat.setAttribute("aria-label", label);
+    });
+  },
+  { passive: true },
+);
+
+function scrollToMe() {
+  if (!pendingScroll) return;
+  const mine = document.querySelector(".board tr.me, .podium li.me");
+  if (mine) {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    mine.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    // after the button, keep keyboard focus where the person went, as going back from a profile does
+    if (tappedJump) mine.querySelector('a[href^="#/u/"]')?.focus({ preventScroll: true });
+    pendingScroll = false;
+    tappedJump = false;
+  } else if (!fromCache) {
+    // fresh data and still not there: don't jump later when the page refreshes
+    pendingScroll = false;
+    tappedJump = false;
+  }
 }
 
 function renderContributors(container, html) {
@@ -496,52 +757,110 @@ function renderContributors(container, html) {
   attachAvatarFallback(container);
 }
 
-async function refresh() {
-  if (phase() === "before" || isLoading) return render();
+function syncBackToTop() {
+  if (!backToTop) return;
+  const show = window.scrollY > 300 && !tableWrap.hidden;
+  backToTop.hidden = !show;
+}
 
-  isLoading = true;
-  render();
+window.addEventListener("scroll", syncBackToTop, { passive: true });
 
-  const minimumLoadingTime = new Promise((resolve) => setTimeout(resolve, 600));
+backToTop?.addEventListener("click", (event) => {
+  if (event.detail === 0) {
+    document.getElementById("search")?.focus({ preventScroll: true });
+  }
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+});
 
-  try {
-    const [fresh] = await Promise.all([loadStandings(source, phase()), minimumLoadingTime]);
+const standingsRefresher = createStandingsRefresher({
+  getPhase: phase,
+  load: (p) => loadStandings(source, p),
+
+  onBefore() {
+    render();
+  },
+
+  onStart({ manual, retrying: isRetrying }) {
+    retrying = isRetrying;
+
+    if (manual) {
+      render();
+    } else if (!snapshot) {
+      error = "";
+      render();
+    }
+  },
+
+  onSuccess(fresh) {
     snapshot = fresh;
     fromCache = false;
     error = "";
     writeCachedStandings(storageKey, fresh);
-  } catch (e) {
-    await minimumLoadingTime;
+  },
+
+  onError(e) {
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
-  } finally {
-    isLoading = false;
+  },
+
+  onFinish({ retrying: isRetrying }) {
+    retrying = isRetrying;
+
+    const active = document.activeElement;
+    const onProfile = profileEl.contains(active);
+
     render();
-  }
-}
+
+    if (active === retryButton && retryButton.hidden && snapshot) {
+      tableWrap.focus({ preventScroll: true });
+      return;
+    }
+
+    if (document.activeElement !== document.body) return;
+
+    if (active?.matches('a[href^="#/u/"]')) {
+      focusBoardLink(parseProfileRoute(active.getAttribute("href")));
+    } else if (onProfile) {
+      focusProfile(active);
+    }
+  },
+});
+
+const refresh = standingsRefresher.refresh;
 
 retryButton.addEventListener("click", () => {
-  refresh();
+  refresh({ manual: true });
 });
 
 const tabButtons = [...tabs.querySelectorAll("button")];
 
-function selectTab(button) {
+function showTab(button) {
   board = button.dataset.board;
-  page = 1;
-  syncPageUrl(1);
   tabButtons.forEach((b) => {
     const selected = b === button;
     b.setAttribute("aria-selected", String(selected));
     b.tabIndex = selected ? 0 : -1;
   });
   tableWrap.setAttribute("aria-labelledby", button.id);
+}
+
+function selectTab(button) {
+  showTab(button);
+  page = 1;
+  syncPageUrl(1);
   render();
 }
 
 tabButtons.forEach((button) => {
   button.addEventListener("click", () => selectTab(button));
 });
+
+function tabFor(name) {
+  return tabButtons.find((b) => b.dataset.board === name) ?? tabButtons[0];
+}
+
+showTab(tabFor(board));
 
 tabs.addEventListener("keydown", (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -579,6 +898,20 @@ const syncSearchPlaceholder = () => {
 syncSearchPlaceholder();
 isMobile.addEventListener("change", syncSearchPlaceholder);
 
+meFloat.addEventListener("click", () => {
+  pendingScroll = true;
+  tappedJump = true;
+  render();
+});
+
+meClear.addEventListener("click", () => {
+  me = saveMe("");
+  pendingScroll = false;
+  tappedJump = false;
+  render();
+  searchInput.focus();
+});
+
 searchInput.addEventListener("input", () => {
   page = 1;
   syncPageUrl(1);
@@ -608,9 +941,10 @@ document.addEventListener("keydown", (e) => {
 let lastPhase = phase();
 setInterval(() => {
   if (phase() === "before") drawClock();
+  drawEndCountdown();
   if (phase() !== lastPhase) {
     lastPhase = phase();
-    refresh();
+    if (!document.hidden) refresh();
   }
 }, 1000);
 
@@ -622,9 +956,16 @@ setInterval(() => {
   }
 }, 60_000);
 
-setInterval(() => {
-  if (phase() === "live" && !source.mock) refresh();
-}, config.refreshMs);
+function shouldAutoRefresh() {
+  const p = phase();
+  return (p === "live" && !source.mock) || awaitingFinal(source, p, snapshot);
+}
+
+createRefreshLoop({
+  intervalMs: config.refreshMs,
+  shouldRefresh: shouldAutoRefresh,
+  onRefresh: refresh,
+});
 
 document.addEventListener("click", (e) => {
   if (e.target.closest(".back-link")) {
@@ -632,7 +973,7 @@ document.addEventListener("click", (e) => {
     if (enteredFromBoard) {
       history.back();
     } else {
-      location.hash = "";
+      location.hash = hashForBoard(board);
     }
     return;
   }
@@ -640,28 +981,77 @@ document.addEventListener("click", (e) => {
   if (link && !wasProfile) {
     boardScrollY = window.scrollY;
     enteredFromBoard = true;
+    returnToHandle = parseProfileRoute(link.getAttribute("href"));
   }
 });
 
 profileEl.addEventListener("click", (e) => {
   const button = e.target.closest("[data-share]");
   if (button) openShare(button.dataset.share);
+
+  const toggle = e.target.closest("[data-me]");
+  if (toggle) {
+    me = toggleMe(me, toggle.dataset.me);
+    // back on the board, find the row and scroll to it
+    pendingScroll = Boolean(me);
+    // a leftover search would hide the other rows and the button
+    if (me) searchInput.value = "";
+    renderProfile(parseProfileRoute(location.hash));
+    profileEl.querySelector("[data-me]")?.focus();
+  }
 });
 
 window.addEventListener("hashchange", () => {
   const isProfile = parseProfileRoute(location.hash) !== null;
+  if (!isProfile && boardFromHash(location.hash) !== board) {
+    showTab(tabFor(boardFromHash(location.hash)));
+    page = 1;
+    syncPageUrl(1);
+  }
   if (!wasProfile && isProfile) {
     enteredFromBoard = true;
   }
+  const goingToMe = pendingScroll && !isProfile;
   render();
   if (wasProfile && !isProfile) {
     enteredFromBoard = false;
-    window.scrollTo({ top: boardScrollY });
+    // a row to scroll to wins over where you were
+    if (!goingToMe) window.scrollTo({ top: boardScrollY });
+    focusBoardLink(returnToHandle);
+    returnToHandle = null;
   } else {
     window.scrollTo({ top: 0 });
+    if (isProfile) focusProfile();
   }
   wasProfile = isProfile;
 });
+
+// Without these, focus falls back to <body> on every move between the board
+// and a profile, so keyboard users start again from the top and screen readers
+// don't announce the new page.
+function focusProfile(previous) {
+  let target;
+  if (previous?.matches("a")) {
+    target = [...profileEl.querySelectorAll("a")].find((a) => a.href === previous.href);
+  } else if (previous?.matches("[data-me]")) {
+    target = profileEl.querySelector("[data-me]");
+  } else if (previous?.matches("[data-share]")) {
+    target = profileEl.querySelector("[data-share]");
+  }
+  target ??= profileEl.querySelector(".profile-handle") ?? profileEl.querySelector(".back-link");
+  target?.focus({ preventScroll: true });
+}
+
+/** Focuses the contributor's link on the board, or the board's heading if it's gone. */
+function focusBoardLink(handle) {
+  const link = [...document.querySelectorAll('a[href^="#/u/"]')].find(
+    (a) =>
+      !profileEl.contains(a) &&
+      a.getClientRects().length > 0 &&
+      parseProfileRoute(a.getAttribute("href")) === handle,
+  );
+  (link ?? leaderboardHeading).focus({ preventScroll: true });
+}
 
 if (phase() !== "before") {
   const cached = readCachedStandings(storageKey);
@@ -673,9 +1063,14 @@ if (phase() !== "before") {
 }
 
 drawClock();
+drawEndCountdown();
 
 if (phase() === "before") {
   updateCountdownLabel();
 }
 
-refresh();
+if (!document.hidden || source.mock) {
+  refresh();
+} else if (phase() === "before") {
+  render();
+}

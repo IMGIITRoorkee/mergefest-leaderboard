@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { config } from "../js/config.js";
 import {
+  awaitingFinal,
   cacheKey,
   isStale,
+  loadStandings,
   parseCachedStandings,
   pickSource,
   readCachedStandings,
@@ -54,6 +56,36 @@ test("both mock files have the same shape as the bot's data", async () => {
       ]);
     }
   }
+});
+
+test("the live site keeps checking after the sprint until the final standings arrive", async (t) => {
+  const source = { mock: false };
+  const snapshot = { contributors: [] };
+  const final = { ...snapshot, final: true };
+  const requests = [];
+  let published = false;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    if (url === config.snapshotUrl) return Response.json(snapshot);
+    return published ? Response.json(final) : new Response(null, { status: 404 });
+  });
+
+  assert.equal(awaitingFinal(source, "over", null), true);
+  const fallback = await loadStandings(source, "over");
+  assert.deepEqual(fallback, snapshot);
+  assert.equal(awaitingFinal(source, "over", fallback), true);
+
+  published = true;
+  const official = await loadStandings(source, "over");
+  assert.deepEqual(official, final);
+  assert.equal(awaitingFinal(source, "over", official), false);
+  assert.deepEqual(requests, [config.finalUrl, config.snapshotUrl, config.finalUrl]);
+});
+
+test("mock previews and ongoing sprints never wait for final standings", () => {
+  assert.equal(awaitingFinal({ mock: true }, "over", {}), false);
+  assert.equal(awaitingFinal({ mock: false }, "live", {}), false);
+  assert.equal(awaitingFinal({ mock: false }, "before", null), false);
 });
 
 test("isStale only warns when live and snapshot is more than 30 minutes old", () => {
