@@ -1413,6 +1413,117 @@ body.has-me-float {
   }
 }
 
+.repos-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.repos-header .section-title {
+  margin-bottom: 4px;
+}
+
+.repo-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.repo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line2);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--mute);
+  font:
+    500 13px "JetBrains Mono",
+    monospace;
+  text-decoration: none;
+}
+
+.repo-pill:hover {
+  color: var(--ink);
+  border-color: var(--gold);
+}
+
+.repo-pill[aria-current="page"] {
+  background: rgba(247, 208, 112, 0.14);
+  color: var(--gold);
+  border-color: rgba(247, 208, 112, 0.45);
+}
+
+.repo-pill-count {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.repos-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 14px;
+}
+
+.repos-controls .tabs {
+  margin: 0;
+}
+
+.repos-controls .search-wrap {
+  margin: 0;
+  flex: 1 1 280px;
+  max-width: 340px;
+}
+
+.repos-controls .search-input {
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .brand span {
+    white-space: nowrap;
+    font-size: 14px;
+  }
+
+  .nav {
+    gap: 4px;
+  }
+
+  .nav a {
+    padding: 5px 8px;
+    font-size: 13px;
+  }
+
+  .repos-header,
+  .repos-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .repos-controls {
+    gap: 10px;
+    margin: 14px 0 12px;
+  }
+
+  .repos-controls .tabs {
+    align-self: flex-start;
+  }
+
+  .repos-controls .search-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+  }
+}
+
 .back-to-top {
   position: fixed;
   right: 20px;
