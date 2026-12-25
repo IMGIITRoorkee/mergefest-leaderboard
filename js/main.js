@@ -25,6 +25,7 @@ import { findContributorProfile, parseProfileRoute, profileRoute } from "./profi
 import { createReposController, parseRepoRoute } from "./repos.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { createRefreshLoop } from "./refresh.js";
+import { createStandingsRefresher } from "./standings-refresh.js";
 import { setupShare } from "./share.js";
 import { formatDateTime, formatEndCountdown, formatUpdated } from "./time.js";
 import { sprintTotals } from "./totals.js";
@@ -56,6 +57,7 @@ skipToStandings.addEventListener("click", (event) => {
 });
 const rowsEl = $("rows");
 const message = $("message");
+const retryButton = $("retryButton");
 const note = $("note");
 const pager = $("pager");
 const backToTop = $("backToTop");
@@ -73,9 +75,9 @@ const meFloat = $("meFloat");
 const source = pickSource(location.hostname, location.search);
 const storageKey = cacheKey(source);
 let snapshot = null;
-let refreshing = false;
 let fromCache = false;
 let error = "";
+let retrying = false;
 let board = boardFromHash(location.hash);
 let page = Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get("page"))) || 1);
 const openShare = setupShare({
@@ -557,10 +559,12 @@ function renderPage() {
     tableWrap.hidden = true;
     pager.hidden = true;
     message.hidden = true;
+    retryButton.hidden = true;
     profileEl.hidden = true;
     reposView.hidden = true;
     return;
   }
+
   if (!snapshot) {
     podium.hidden = true;
     pager.hidden = true;
@@ -568,21 +572,33 @@ function renderPage() {
     profileEl.hidden = true;
     reposView.hidden = true;
     status.textContent = error || "Loading the latest standings…";
+
     if (error) announceStatus(error);
+
     staleWarning.hidden = true;
-    if (error) {
+    retryButton.hidden = !error || isProfile;
+    retryButton.textContent = retrying ? "Trying again…" : "Try again";
+
+    if (error && !isProfile) {
       showMessage("Couldn't load the standings.");
-    } else {
+    } else if (!error) {
+      message.hidden = true;
       totals.querySelectorAll("[data-total]").forEach((el) => {
         el.innerHTML = '<span class="skeleton skeleton-total" aria-hidden="true"></span>';
       });
       showSkeleton();
+    } else {
+      message.hidden = true;
     }
+
     return;
   }
 
   renderStatus(p);
   staleWarning.hidden = !isStale(snapshot.generatedAt, p);
+
+  retryButton.hidden = true;
+  message.hidden = true;
 
   if (snapshot.tiers?.easy && snapshot.tiers?.medium && snapshot.tiers?.hard) {
     const { easy, medium, hard } = snapshot.tiers;
@@ -634,6 +650,7 @@ function renderPage() {
   const query = searchInput.value.trim();
   searchWrap.hidden = !rows.length;
   const filtered = filterByHandle(rows, query);
+
   if (rows.length && !filtered.length) {
     pager.hidden = true;
     showMessage(
@@ -653,12 +670,14 @@ function renderPage() {
   }
 
   const sliced = paginateBoard(filtered, page, PAGE_SIZE);
+
   if (sliced.page !== page) {
     page = sliced.page;
     syncPageUrl(page);
   }
 
-  message.hidden = true;
+  if (!error) message.hidden = true;
+
   tableWrap.hidden = !rows.length;
   renderContributors(rowsEl, sliced.items.map(row).join(""));
   renderPager(sliced.page, sliced.totalPages);
@@ -800,39 +819,65 @@ backToTop?.addEventListener("click", (event) => {
   window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
 });
 
-async function refresh() {
-  if (refreshing) return;
-  const p = phase();
-  if (p === "before") return render();
-  refreshing = true;
-  if (!snapshot) {
-    error = "";
+const standingsRefresher = createStandingsRefresher({
+  getPhase: phase,
+  load: (p) => loadStandings(source, p),
+
+  onBefore() {
     render();
-  }
-  try {
-    const fresh = await loadStandings(source, p);
+  },
+
+  onStart({ manual, retrying: isRetrying }) {
+    retrying = isRetrying;
+
+    if (manual) {
+      render();
+    } else if (!snapshot) {
+      error = "";
+      render();
+    }
+  },
+
+  onSuccess(fresh) {
     snapshot = fresh;
     fromCache = false;
     error = "";
     writeCachedStandings(storageKey, fresh);
-  } catch (e) {
+  },
+
+  onError(e) {
     error =
       e instanceof TypeError ? "Couldn't reach the leaderboard. Check your connection." : e.message;
-  } finally {
-    refreshing = false;
-  }
+  },
 
-  const active = document.activeElement;
-  const onProfile = profileEl.contains(active);
-  render();
+  onFinish({ retrying: isRetrying }) {
+    retrying = isRetrying;
 
-  if (document.activeElement !== document.body) return;
-  if (active?.matches('a[href^="#/u/"]')) {
-    focusBoardLink(parseProfileRoute(active.getAttribute("href")));
-  } else if (onProfile) {
-    focusProfile(active);
-  }
-}
+    const active = document.activeElement;
+    const onProfile = profileEl.contains(active);
+
+    render();
+
+    if (active === retryButton && retryButton.hidden && snapshot) {
+      tableWrap.focus({ preventScroll: true });
+      return;
+    }
+
+    if (document.activeElement !== document.body) return;
+
+    if (active?.matches('a[href^="#/u/"]')) {
+      focusBoardLink(parseProfileRoute(active.getAttribute("href")));
+    } else if (onProfile) {
+      focusProfile(active);
+    }
+  },
+});
+
+const refresh = standingsRefresher.refresh;
+
+retryButton.addEventListener("click", () => {
+  refresh({ manual: true });
+});
 
 const tabButtons = [...tabs.querySelectorAll("button")];
 
