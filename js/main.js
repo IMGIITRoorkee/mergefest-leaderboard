@@ -22,6 +22,7 @@ import {
   toggleMe,
 } from "./me.js";
 import { findContributorProfile, parseProfileRoute, profileRoute } from "./profile.js";
+import { createReposController, parseRepoRoute } from "./repos.js";
 import { filterByHandle, PAGE_SIZE, paginateBoard, rankBoard, splitPodium } from "./rank.js";
 import { createRefreshLoop } from "./refresh.js";
 import { setupShare } from "./share.js";
@@ -60,6 +61,9 @@ const pager = $("pager");
 const backToTop = $("backToTop");
 const countdownText = $("countdownText");
 const profileEl = $("profile");
+const reposView = $("reposView");
+const navLeaderboard = $("navLeaderboard");
+const navRepos = $("navRepos");
 const meHint = $("meHint");
 const meBar = $("meBar");
 const meClear = $("meClear");
@@ -498,6 +502,20 @@ function renderStatus(p) {
   announceStatus(announcement);
 }
 
+const reposController = createReposController({
+  container: reposView,
+  escape,
+  row,
+  filterByHandle,
+  attachAvatarFallback,
+  isMobile: () => isMobile.matches,
+  onRouteChange: (route) => history.replaceState(null, "", route),
+});
+
+function renderReposView(requestedRepo) {
+  reposController.render(snapshot, requestedRepo);
+}
+
 function render() {
   renderPage();
   updateMeUi();
@@ -507,15 +525,27 @@ function renderPage() {
   const p = phase();
   const profileHandle = parseProfileRoute(location.hash);
   const isProfile = profileHandle !== null;
+  const repoParam = parseRepoRoute(location.hash);
+  const isRepos = repoParam !== null;
 
-  if (!isProfile || !snapshot || p === "before") {
+  if (navLeaderboard && navRepos) {
+    if (isRepos) {
+      navLeaderboard.removeAttribute("aria-current");
+      navRepos.setAttribute("aria-current", "page");
+    } else {
+      navRepos.removeAttribute("aria-current");
+      navLeaderboard.setAttribute("aria-current", "page");
+    }
+  }
+
+  if ((!isProfile && !isRepos) || !snapshot || p === "before") {
     document.title = phaseTitle(p, source, snapshot);
   }
 
   countdown.hidden = p !== "before";
-  totals.hidden = p === "before" || isProfile || (!snapshot && Boolean(error));
-  tabs.hidden = p === "before" || isProfile;
-  searchWrap.hidden = p === "before" || isProfile;
+  totals.hidden = p === "before" || isProfile || isRepos || (!snapshot && Boolean(error));
+  tabs.hidden = p === "before" || isProfile || isRepos;
+  searchWrap.hidden = p === "before" || isProfile || isRepos;
   searchInput.disabled = !snapshot;
 
   if (p === "before") {
@@ -528,13 +558,15 @@ function renderPage() {
     pager.hidden = true;
     message.hidden = true;
     profileEl.hidden = true;
+    reposView.hidden = true;
     return;
   }
   if (!snapshot) {
     podium.hidden = true;
     pager.hidden = true;
-    searchWrap.hidden = Boolean(error) || isProfile;
+    searchWrap.hidden = Boolean(error) || isProfile || isRepos;
     profileEl.hidden = true;
+    reposView.hidden = true;
     status.textContent = error || "Loading the latest standings…";
     if (error) announceStatus(error);
     staleWarning.hidden = true;
@@ -562,12 +594,25 @@ function renderPage() {
     tableWrap.hidden = true;
     pager.hidden = true;
     message.hidden = true;
+    reposView.hidden = true;
     profileEl.hidden = false;
     renderProfile(profileHandle);
     return;
   }
 
+  if (isRepos) {
+    podium.hidden = true;
+    tableWrap.hidden = true;
+    pager.hidden = true;
+    message.hidden = true;
+    profileEl.hidden = true;
+    reposView.hidden = false;
+    renderReposView(repoParam);
+    return;
+  }
+
   profileEl.hidden = true;
+  reposView.hidden = true;
   const stats = sprintTotals(snapshot);
 
   totals.querySelectorAll("[data-total]").forEach((el) => {
@@ -641,10 +686,11 @@ function updateMeUi() {
   meObserver?.disconnect();
   meObserver = null;
   meWatched = null;
-  const onBoard = phase() !== "before" && snapshot && parseProfileRoute(location.hash) === null;
+  const isBoardRoute =
+    parseProfileRoute(location.hash) === null && parseRepoRoute(location.hash) === null;
+  const onBoard = phase() !== "before" && snapshot && isBoardRoute;
   const ranked = onBoard ? rankBoard(snapshot.contributors, board) : [];
-  const loadingBoard =
-    phase() !== "before" && !snapshot && !error && parseProfileRoute(location.hash) === null;
+  const loadingBoard = phase() !== "before" && !snapshot && !error && isBoardRoute;
 
   meHint.hidden = !(onBoard || loadingBoard) || searchWrap.hidden || Boolean(me);
 
@@ -848,7 +894,9 @@ pager.addEventListener("click", (e) => {
 
 const isMobile = window.matchMedia("(max-width: 600px)");
 const syncSearchPlaceholder = () => {
-  searchInput.placeholder = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+  const text = isMobile.matches ? "Search by handle" : "Search by handle (press /)";
+  searchInput.placeholder = text;
+  reposController.syncPlaceholder(text);
 };
 syncSearchPlaceholder();
 isMobile.addEventListener("change", syncSearchPlaceholder);
@@ -882,14 +930,27 @@ document.addEventListener("keydown", (e) => {
       active.tagName === "SELECT" ||
       active.isContentEditable);
 
-  if (e.key === "/" && !isTyping && !searchWrap.hidden) {
-    e.preventDefault();
-    searchInput.focus();
-  } else if (e.key === "Escape" && (active === searchInput || searchInput.value)) {
-    searchInput.value = "";
-    page = 1;
-    syncPageUrl(1);
-    render();
+  if (e.key === "/" && !isTyping) {
+    if (!reposView.hidden) {
+      const repoInput = document.getElementById("repoSearchInput");
+      if (repoInput) {
+        e.preventDefault();
+        repoInput.focus();
+      }
+    } else if (!searchWrap.hidden) {
+      e.preventDefault();
+      searchInput.focus();
+    }
+  } else if (e.key === "Escape") {
+    const repoInput = document.getElementById("repoSearchInput");
+    if (!reposView.hidden && (active === repoInput || reposController.getSearch())) {
+      reposController.clearSearch();
+    } else if (active === searchInput || searchInput.value) {
+      searchInput.value = "";
+      page = 1;
+      syncPageUrl(1);
+      render();
+    }
   }
 });
 
@@ -958,7 +1019,8 @@ profileEl.addEventListener("click", (e) => {
 
 window.addEventListener("hashchange", () => {
   const isProfile = parseProfileRoute(location.hash) !== null;
-  if (!isProfile && boardFromHash(location.hash) !== board) {
+  const isRepos = parseRepoRoute(location.hash) !== null;
+  if (!isProfile && !isRepos && boardFromHash(location.hash) !== board) {
     showTab(tabFor(boardFromHash(location.hash)));
     page = 1;
     syncPageUrl(1);
