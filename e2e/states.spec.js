@@ -122,3 +122,66 @@ test("fits the width of the screen", async ({ page }, { project }) => {
   );
   expect(overflow).toBe(0);
 });
+
+// Only the live host loads real standings, so it's served here from the local server. The sprint
+// is over and this browser already holds the final standings from an earlier visit.
+async function openSavedFinal(page, baseURL, { hidden = false, failing = false } = {}) {
+  const live = "https://mergefest.channeli.in";
+  const snapshot = JSON.parse(
+    readFileSync(new URL("../mock/snapshot.json", import.meta.url), "utf8"),
+  );
+  const body = JSON.stringify({ ...snapshot, final: true });
+  const server = { requests: 0, failing };
+
+  await page.route(`${live}/**`, async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    if (pathname === "/final.json" || pathname === "/snapshot.json") {
+      server.requests += 1;
+      return server.failing ? route.abort() : route.fulfill({ body });
+    }
+    return route.fulfill({ response: await route.fetch({ url: baseURL + pathname + search }) });
+  });
+  await page.addInitScript(
+    ({ body, hidden }) => {
+      localStorage.setItem("mergefest.standings.live", body);
+      let isHidden = hidden;
+      Object.defineProperty(document, "hidden", { get: () => isHidden });
+      window.showTab = () => {
+        isHidden = false;
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+    },
+    { body, hidden },
+  );
+  await open(page, `${live}/`, "2027-01-20T12:00:00+05:30");
+  return server;
+}
+
+test("loads the final standings when a background tab is first shown", async ({
+  page,
+  baseURL,
+}) => {
+  const server = await openSavedFinal(page, baseURL, { hidden: true });
+  await expect(status(page)).toContainText("Refreshing");
+  await page.clock.runFor(120_000);
+  expect(server.requests).toBe(0);
+
+  await page.evaluate(() => window.showTab());
+  await expect(status(page)).toContainText("Final standings");
+  await expect(status(page)).not.toContainText("Refreshing");
+  await page.clock.runFor(120_000);
+  expect(server.requests).toBe(1);
+});
+
+test("retries the final standings after the first request fails", async ({ page, baseURL }) => {
+  const server = await openSavedFinal(page, baseURL, { failing: true });
+  // final.json, then the fallback to snapshot.json
+  await expect.poll(() => server.requests).toBe(2);
+
+  server.failing = false;
+  await page.clock.runFor(60_000);
+  await expect(status(page)).toContainText("Final standings");
+  await expect(status(page)).not.toContainText("Refreshing");
+  await page.clock.runFor(120_000);
+  expect(server.requests).toBe(3);
+});
