@@ -974,7 +974,8 @@ setInterval(() => {
 
 function shouldAutoRefresh() {
   const p = phase();
-  return (p === "live" && !source.mock) || awaitingFinal(source, p, snapshot);
+  // A saved copy, even a final one, is replaced by a fresh one before polling can stop.
+  return fromCache || (p === "live" && !source.mock) || awaitingFinal(source, p, snapshot);
 }
 
 createRefreshLoop({
