@@ -1,4 +1,5 @@
 import { compare } from "./rank.js";
+import { handleTabKeydown } from "./board.js";
 
 export function repoRoute(repo) {
   const name = String(repo ?? "").trim();
@@ -151,8 +152,25 @@ export function createReposController({
       <nav class="repo-pills" id="repoPills" aria-label="Repositories"></nav>
       <div class="repos-controls">
         <div class="tabs" role="tablist" aria-label="Repository board">
-          <button type="button" role="tab" data-repo-board="all" aria-selected="true">Overall</button>
-          <button type="button" role="tab" data-repo-board="first" aria-selected="false">1st year</button>
+          <button
+            type="button"
+            id="repo-tab-all"
+            role="tab"
+            data-repo-board="all"
+            aria-selected="true"
+            aria-controls="reposTable"
+            tabindex="0"
+          >Overall</button>
+
+          <button
+            type="button"
+            id="repo-tab-first"
+            role="tab"
+            data-repo-board="first"
+            aria-selected="false"
+            aria-controls="reposTable"
+            tabindex="-1"
+          >1st year</button>
         </div>
         <div class="search-wrap">
           <input
@@ -167,7 +185,12 @@ export function createReposController({
           />
         </div>
       </div>
-      <div id="reposTable"></div>
+      <div
+        id="reposTable"
+        role="tabpanel"
+        aria-labelledby="repo-tab-all"
+        tabindex="-1"
+      ></div>
     `;
   }
 
@@ -230,7 +253,10 @@ export function createReposController({
     }
 
     for (const tabBtn of container.querySelectorAll("[data-repo-board]")) {
-      tabBtn.setAttribute("aria-selected", String(tabBtn.dataset.repoBoard === repoBoard));
+      const isSelected = tabBtn.dataset.repoBoard === repoBoard;
+
+      tabBtn.setAttribute("aria-selected", String(isSelected));
+      tabBtn.tabIndex = isSelected ? 0 : -1;
     }
 
     const repoInput = container.querySelector("#repoSearchInput");
@@ -246,6 +272,7 @@ export function createReposController({
     const filtered = filterByHandle(ranked, repoSearch);
     const tableContainer = container.querySelector("#reposTable");
     if (tableContainer) {
+      tableContainer.setAttribute("aria-labelledby", `repo-tab-${repoBoard}`);
       tableContainer.innerHTML = !ranked.length
         ? `<p class="message">No ${repoBoard === "first" ? "1st-year " : ""}contributors with merged PRs in ${escape(selected.repo)} yet.</p>`
         : !filtered.length
@@ -270,11 +297,20 @@ export function createReposController({
     }
   }
 
+  function selectRepoTab(button) {
+    repoBoard = button.dataset.repoBoard;
+    render(lastSnapshot, lastRequestedRepo);
+  }
+
   container.addEventListener("click", (e) => {
     const tabBtn = e.target.closest?.("[data-repo-board]");
     if (!tabBtn) return;
-    repoBoard = tabBtn.dataset.repoBoard;
-    render(lastSnapshot, lastRequestedRepo);
+    selectRepoTab(tabBtn);
+  });
+
+  container.addEventListener("keydown", (e) => {
+    const buttons = [...container.querySelectorAll("[data-repo-board]")];
+    handleTabKeydown(e, buttons, selectRepoTab);
   });
 
   container.addEventListener("input", (e) => {

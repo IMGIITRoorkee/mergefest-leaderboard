@@ -10,3 +10,26 @@ export function boardFromHash(hash) {
 export function hashForBoard(board) {
   return board === "first" ? FIRST_YEAR_HASH : "";
 }
+
+export function handleTabKeydown(e, buttons, select) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+
+  const i = buttons.indexOf(e.target);
+  if (i === -1) return;
+
+  const last = buttons.length - 1;
+
+  const moves = {
+    ArrowRight: i === last ? 0 : i + 1,
+    ArrowLeft: i === 0 ? last : i - 1,
+    Home: 0,
+    End: last,
+  };
+
+  if (!Object.hasOwn(moves, e.key)) return;
+
+  e.preventDefault();
+  const next = buttons[moves[e.key]];
+  next.focus();
+  select(next);
+}

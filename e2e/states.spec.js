@@ -185,3 +185,52 @@ test("retries the final standings after the first request fails", async ({ page,
   await page.clock.runFor(120_000);
   expect(server.requests).toBe(3);
 });
+
+test("repository tabs support keyboard navigation", async ({ page }) => {
+  await open(page, "/#/repos/demo-calendar");
+
+  const tabs = page.getByRole("tablist", {
+    name: "Repository board",
+  });
+
+  const overallTab = tabs.getByRole("tab", { name: "Overall" });
+  const firstTab = tabs.getByRole("tab", { name: "1st year" });
+  const search = page.locator("#repoSearchInput");
+
+  await overallTab.focus();
+
+  // Right arrow
+  await page.keyboard.press("ArrowRight");
+  await expect(firstTab).toBeFocused();
+  await expect(firstTab).toHaveAttribute("aria-selected", "true");
+
+  // Right arrow wraparound
+  await page.keyboard.press("ArrowRight");
+  await expect(overallTab).toBeFocused();
+
+  // Left arrow wraparound
+  await page.keyboard.press("ArrowLeft");
+  await expect(firstTab).toBeFocused();
+
+  // Home and End
+  await page.keyboard.press("Home");
+  await expect(overallTab).toBeFocused();
+
+  await page.keyboard.press("End");
+  await expect(firstTab).toBeFocused();
+
+  // Check Tab order
+  await expect(firstTab).toHaveAttribute("tabindex", "0");
+  await expect(overallTab).toHaveAttribute("tabindex", "-1");
+
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Tab");
+  await expect(search).toBeFocused();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(overallTab).toBeFocused();
+
+  // Check accessibility
+  await expect(overallTab).toHaveAttribute("aria-controls", "reposTable");
+  await expect(page.locator("#reposTable")).toHaveAttribute("aria-labelledby", "repo-tab-all");
+});

@@ -1,4 +1,4 @@
-import { boardFromHash, hashForBoard } from "./board.js";
+import { boardFromHash, hashForBoard, handleTabKeydown } from "./board.js";
 import { config } from "./config.js";
 import {
   awaitingFinal,
@@ -864,21 +864,7 @@ function tabFor(name) {
 showTab(tabFor(board));
 
 tabs.addEventListener("keydown", (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  const i = tabButtons.indexOf(document.activeElement);
-  if (i === -1) return;
-  const last = tabButtons.length - 1;
-  const moves = {
-    ArrowRight: i === last ? 0 : i + 1,
-    ArrowLeft: i === 0 ? last : i - 1,
-    Home: 0,
-    End: last,
-  };
-  if (!Object.hasOwn(moves, e.key)) return;
-  e.preventDefault();
-  const next = tabButtons[moves[e.key]];
-  next.focus();
-  selectTab(next);
+  handleTabKeydown(e, tabButtons, selectTab);
 });
 
 pager.addEventListener("click", (e) => {
